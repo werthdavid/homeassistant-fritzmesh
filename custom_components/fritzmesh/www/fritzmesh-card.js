@@ -37,7 +37,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.8";
+const CARD_VERSION = "1.9.10";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -142,6 +142,10 @@ function sanitizeFontScale(value, fallback = 100) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(80, Math.min(140, Math.round(n)));
+}
+
+function cfgBool(value, fallback) {
+  return value === undefined ? fallback : value === true;
 }
 
 /**
@@ -360,6 +364,21 @@ class FritzMeshCard extends HTMLElement {
       master_panel_start_color: sanitizeHexColor(config.master_panel_start_color, "#1565c0"),
       master_panel_end_color: sanitizeHexColor(config.master_panel_end_color, "#1e88e5"),
       font_scale: sanitizeFontScale(config.font_scale, 100),
+      show_node_model: cfgBool(config.show_node_model, true),
+      show_node_firmware: cfgBool(config.show_node_firmware, true),
+      show_node_vendor: cfgBool(config.show_node_vendor, false),
+      show_node_mac: cfgBool(config.show_node_mac, false),
+      show_node_ip: cfgBool(config.show_node_ip, false),
+      show_uplink_interface: cfgBool(config.show_uplink_interface, false),
+      show_uplink_state: cfgBool(config.show_uplink_state, false),
+      show_client_connection: cfgBool(config.show_client_connection, true),
+      show_client_ip: cfgBool(config.show_client_ip, true),
+      show_client_mac: cfgBool(config.show_client_mac, false),
+      show_client_interface: cfgBool(config.show_client_interface, false),
+      show_client_rates: cfgBool(config.show_client_rates, false),
+      show_node_rate: cfgBool(config.show_node_rate, true),
+      show_node_tx: cfgBool(config.show_node_tx, true),
+      show_node_rx: cfgBool(config.show_node_rx, true),
     };
 
     // Config-only changes (e.g. colors/font scale) should re-render immediately
@@ -523,13 +542,16 @@ class FritzMeshCard extends HTMLElement {
    */
   _masterPanel(node, host) {
     const nodeRates = this._nodeRateLabel(node);
+    const showModel = this._config?.show_node_model === true;
+    const showFirmware = this._config?.show_node_firmware === true;
+    const showNodeIp = this._config?.show_node_ip === true;
     return `
       <div class="master-panel">
         <div class="mp-icon">${ICON.router}</div>
         <div class="mp-name">${esc(node?.name ?? "Fritz!Box")}</div>
-        ${node?.model    ? `<div class="mp-model">${esc(node.model)}</div>` : ""}
-        ${host           ? `<div class="mp-ip">${esc(host)}</div>` : ""}
-        ${node?.firmware ? `<div class="mp-fw">FW ${esc(node.firmware)}</div>` : ""}
+        ${showModel && node?.model ? `<div class="mp-model">${esc(node.model)}</div>` : ""}
+        ${showNodeIp && host ? `<div class="mp-ip">${esc(host)}</div>` : ""}
+        ${showFirmware && node?.firmware ? `<div class="mp-fw">FW ${esc(node.firmware)}</div>` : ""}
         ${nodeRates ? `<div class="mp-rate">${ICON.transfer}<span>${esc(nodeRates)}</span></div>` : ""}
         <div class="mp-badge">HEIMNETZ</div>
       </div>`;
@@ -586,6 +608,16 @@ class FritzMeshCard extends HTMLElement {
     const isWifi   = !isSwitch && linkType === "WLAN";
     const nodeBadge = isSwitch ? "SWITCH" : (isWifi ? "WIFI REPEATER" : "REPEATER");
     const nodeIcon = isSwitch ? ICON.lan : ICON.ap;
+    const showModel = this._config?.show_node_model === true;
+    const showFirmware = this._config?.show_node_firmware === true;
+    const showVendor = this._config?.show_node_vendor === true;
+    const showNodeMac = this._config?.show_node_mac === true;
+    const showNodeIp = this._config?.show_node_ip === true;
+    const showUplinkInterface = this._config?.show_uplink_interface === true;
+    const showUplinkState = this._config?.show_uplink_state === true;
+    const uplinkMeta = [];
+    if (showUplinkInterface && node?.parent_interface_name) uplinkMeta.push(`Uplink ${node.parent_interface_name}`);
+    if (showUplinkState && node?.parent_link_state) uplinkMeta.push(String(node.parent_link_state).toUpperCase());
 
     return `
       <div class="section">
@@ -600,8 +632,12 @@ class FritzMeshCard extends HTMLElement {
             <div class="sc-icon ${isWifi ? "sc-wifi" : "sc-lan"}">${nodeIcon}</div>
             <div class="sc-info">
               <div class="sc-name">${esc(node.name)}</div>
-              ${node.model ? `<div class="sc-model">${esc(node.model)}</div>` : ""}
-              ${node.firmware ? `<div class="sc-model">FW ${esc(node.firmware)}</div>` : ""}
+              ${showModel && node.model ? `<div class="sc-model">${esc(node.model)}</div>` : ""}
+              ${showFirmware && node.firmware ? `<div class="sc-model">FW ${esc(node.firmware)}</div>` : ""}
+              ${showVendor && node.vendor ? `<div class="sc-model">Vendor ${esc(node.vendor)}</div>` : ""}
+              ${showNodeMac && node.mac ? `<div class="sc-model">MAC ${esc(node.mac)}</div>` : ""}
+              ${showNodeIp && node.ip ? `<div class="sc-model">IP ${esc(node.ip)}</div>` : ""}
+              ${uplinkMeta.length ? `<div class="sc-model">${esc(uplinkMeta.join(" · "))}</div>` : ""}
               ${nodeRates ? `<div class="sc-rate">${ICON.transfer}<span>${esc(nodeRates)}</span></div>` : ""}
               <div class="sc-badge">${nodeBadge}</div>
             </div>
@@ -720,9 +756,23 @@ class FritzMeshCard extends HTMLElement {
   _clientRow(client) {
     const on    = client.connection_state === "CONNECTED";  // true → active/bright
     const wifi  = client.connection_type  === "WLAN";       // true → WiFi, false → LAN
-    const label = connLabel(client);                         // "5 GHz → 867 Mbit/s" etc.
+    const showClientConn = this._config?.show_client_connection === true;
+    const showClientMac = this._config?.show_client_mac === true;
+    const showClientIface = this._config?.show_client_interface === true;
+    const showClientRates = this._config?.show_client_rates === true;
+    const labelParts = [];
+    if (showClientConn) labelParts.push(connLabel(client));
+    if (showClientIface && client.interface_name) labelParts.push(`IF ${client.interface_name}`);
+    if (showClientRates) {
+      const tx = fmtSpeed(client.cur_tx_kbps || client.max_tx_kbps);
+      const rx = fmtSpeed(client.cur_rx_kbps || client.max_rx_kbps);
+      if (tx || rx) labelParts.push(`TX ${tx || "-"} / RX ${rx || "-"}`);
+    }
+    if (showClientMac && client.mac) labelParts.push(`MAC ${client.mac}`);
+    const label = labelParts.filter(Boolean).join(" · ");
     const name  = client.name || client.mac || "?";         // display name fallback chain
     const ip = client.ip || "";
+    const showClientIp = this._config?.show_client_ip === true;
     const entityId = this._resolveMoreInfoEntityId(client);
 
     return `
@@ -742,7 +792,7 @@ class FritzMeshCard extends HTMLElement {
           data-ip="${encodeURIComponent(ip)}"
         >${esc(name)}</button>
         <!-- IP address (shown only when known) -->
-        ${ip
+        ${showClientIp && ip
           ? `<button
               type="button"
               class="cl-ip client-action"
@@ -846,6 +896,11 @@ class FritzMeshCard extends HTMLElement {
 
   _nodeRateLabel(node) {
     if (!node) return "";
+    const showNodeRate = this._config?.show_node_rate === true;
+    if (!showNodeRate) return "";
+    const showTx = this._config?.show_node_tx === true;
+    const showRx = this._config?.show_node_rx === true;
+    if (!showTx && !showRx) return "";
     const mode = this._config?.transfer_metric_mode ?? "aggregate";
     const clients = Array.isArray(node.clients) ? node.clients : [];
 
@@ -854,8 +909,8 @@ class FritzMeshCard extends HTMLElement {
     let labelPrefix = "";
 
     if (mode === "uplink") {
-      txKbps = node.parent_cur_tx_kbps || 0;
-      rxKbps = node.parent_cur_rx_kbps || 0;
+      txKbps = node.parent_cur_tx_kbps || node.parent_max_tx_kbps || 0;
+      rxKbps = node.parent_cur_rx_kbps || node.parent_max_rx_kbps || 0;
       labelPrefix = "Uplink ";
     } else if (mode === "max_single") {
       txKbps = clients.reduce((m, c) => Math.max(m, c?.cur_tx_kbps || 0), 0);
@@ -873,13 +928,29 @@ class FritzMeshCard extends HTMLElement {
       }
       labelPrefix = "Avg ";
     } else {
-      txKbps = node.clients_cur_tx_kbps_total || node.parent_cur_tx_kbps || 0;
-      rxKbps = node.clients_cur_rx_kbps_total || node.parent_cur_rx_kbps || 0;
+      const isDownstreamNode = ["slave", "switch"].includes(String(node.role || "").toLowerCase());
+      if (isDownstreamNode) {
+        // For repeaters/switches, aggregate mode should prefer uplink speed
+        // (connection to parent/master) over sum of client throughput.
+        txKbps = node.parent_cur_tx_kbps || node.parent_max_tx_kbps || node.clients_cur_tx_kbps_total || 0;
+        rxKbps = node.parent_cur_rx_kbps || node.parent_max_rx_kbps || node.clients_cur_rx_kbps_total || 0;
+      } else {
+        txKbps = node.clients_cur_tx_kbps_total || node.parent_cur_tx_kbps || node.parent_max_tx_kbps || 0;
+        rxKbps = node.clients_cur_rx_kbps_total || node.parent_cur_rx_kbps || node.parent_max_rx_kbps || 0;
+      }
       labelPrefix = "Agg ";
     }
 
-    const tx = fmtSpeed(txKbps);
-    const rx = fmtSpeed(rxKbps);
+    // Final fallback: if the selected metric mode yields no value, show
+    // negotiated/current uplink speed instead (common for switch-linked nodes).
+    if (!txKbps && !rxKbps) {
+      txKbps = node.parent_cur_tx_kbps || node.parent_max_tx_kbps || 0;
+      rxKbps = node.parent_cur_rx_kbps || node.parent_max_rx_kbps || 0;
+      if (txKbps || rxKbps) labelPrefix = "Uplink ";
+    }
+
+    const tx = showTx ? fmtSpeed(txKbps) : null;
+    const rx = showRx ? fmtSpeed(rxKbps) : null;
     if (!tx && !rx) return "";
     if (tx && rx) return `${labelPrefix}TX ${tx} / RX ${rx}`;
     return tx ? `${labelPrefix}TX ${tx}` : `${labelPrefix}RX ${rx}`;
@@ -1084,6 +1155,21 @@ class FritzMeshCardEditor extends HTMLElement {
     const currentMasterPanelStart = sanitizeHexColor(this._config.master_panel_start_color, "#1565c0");
     const currentMasterPanelEnd = sanitizeHexColor(this._config.master_panel_end_color, "#1e88e5");
     const currentFontScale = sanitizeFontScale(this._config.font_scale, 100);
+    const currentShowNodeModel = cfgBool(this._config.show_node_model, true);
+    const currentShowNodeFirmware = cfgBool(this._config.show_node_firmware, true);
+    const currentShowNodeVendor = cfgBool(this._config.show_node_vendor, false);
+    const currentShowNodeMac = cfgBool(this._config.show_node_mac, false);
+    const currentShowNodeIp = cfgBool(this._config.show_node_ip, false);
+    const currentShowUplinkInterface = cfgBool(this._config.show_uplink_interface, false);
+    const currentShowUplinkState = cfgBool(this._config.show_uplink_state, false);
+    const currentShowClientConnection = cfgBool(this._config.show_client_connection, true);
+    const currentShowClientIp = cfgBool(this._config.show_client_ip, true);
+    const currentShowClientMac = cfgBool(this._config.show_client_mac, false);
+    const currentShowClientInterface = cfgBool(this._config.show_client_interface, false);
+    const currentShowClientRates = cfgBool(this._config.show_client_rates, false);
+    const currentShowNodeRate = cfgBool(this._config.show_node_rate, true);
+    const currentShowNodeTx = cfgBool(this._config.show_node_tx, true);
+    const currentShowNodeRx = cfgBool(this._config.show_node_rx, true);
 
     this.shadowRoot.innerHTML = `
       <style>
@@ -1217,6 +1303,29 @@ class FritzMeshCardEditor extends HTMLElement {
         </div>
 
         <div>
+          <label>Node details (optional)</label>
+          <label class="toggle-row" for="show-node-rate"><input id="show-node-rate" type="checkbox" ${currentShowNodeRate ? "checked" : ""} /><span>Show node RX/TX line</span></label>
+          <label class="toggle-row" for="show-node-tx"><input id="show-node-tx" type="checkbox" ${currentShowNodeTx ? "checked" : ""} /><span>Show TX</span></label>
+          <label class="toggle-row" for="show-node-rx"><input id="show-node-rx" type="checkbox" ${currentShowNodeRx ? "checked" : ""} /><span>Show RX</span></label>
+          <label class="toggle-row" for="show-node-model"><input id="show-node-model" type="checkbox" ${currentShowNodeModel ? "checked" : ""} /><span>Show model</span></label>
+          <label class="toggle-row" for="show-node-firmware"><input id="show-node-firmware" type="checkbox" ${currentShowNodeFirmware ? "checked" : ""} /><span>Show firmware</span></label>
+          <label class="toggle-row" for="show-node-vendor"><input id="show-node-vendor" type="checkbox" ${currentShowNodeVendor ? "checked" : ""} /><span>Show vendor</span></label>
+          <label class="toggle-row" for="show-node-mac"><input id="show-node-mac" type="checkbox" ${currentShowNodeMac ? "checked" : ""} /><span>Show MAC</span></label>
+          <label class="toggle-row" for="show-node-ip"><input id="show-node-ip" type="checkbox" ${currentShowNodeIp ? "checked" : ""} /><span>Show IP</span></label>
+          <label class="toggle-row" for="show-uplink-interface"><input id="show-uplink-interface" type="checkbox" ${currentShowUplinkInterface ? "checked" : ""} /><span>Show uplink interface</span></label>
+          <label class="toggle-row" for="show-uplink-state"><input id="show-uplink-state" type="checkbox" ${currentShowUplinkState ? "checked" : ""} /><span>Show uplink state</span></label>
+        </div>
+
+        <div>
+          <label>Client details (optional)</label>
+          <label class="toggle-row" for="show-client-connection"><input id="show-client-connection" type="checkbox" ${currentShowClientConnection ? "checked" : ""} /><span>Show connection label</span></label>
+          <label class="toggle-row" for="show-client-ip"><input id="show-client-ip" type="checkbox" ${currentShowClientIp ? "checked" : ""} /><span>Show IP</span></label>
+          <label class="toggle-row" for="show-client-mac"><input id="show-client-mac" type="checkbox" ${currentShowClientMac ? "checked" : ""} /><span>Show MAC</span></label>
+          <label class="toggle-row" for="show-client-interface"><input id="show-client-interface" type="checkbox" ${currentShowClientInterface ? "checked" : ""} /><span>Show interface name</span></label>
+          <label class="toggle-row" for="show-client-rates"><input id="show-client-rates" type="checkbox" ${currentShowClientRates ? "checked" : ""} /><span>Show TX/RX rates</span></label>
+        </div>
+
+        <div>
           <label for="line-color">Line color</label>
           <input id="line-color" type="color" value="${esc(currentLineColor)}" />
         </div>
@@ -1262,6 +1371,21 @@ class FritzMeshCardEditor extends HTMLElement {
     const fontScaleInput = this.shadowRoot.querySelector("#font-scale");
     const masterPanelStartColorInput = this.shadowRoot.querySelector("#master-panel-start-color");
     const masterPanelEndColorInput = this.shadowRoot.querySelector("#master-panel-end-color");
+    const showNodeRateInput = this.shadowRoot.querySelector("#show-node-rate");
+    const showNodeTxInput = this.shadowRoot.querySelector("#show-node-tx");
+    const showNodeRxInput = this.shadowRoot.querySelector("#show-node-rx");
+    const showNodeModelInput = this.shadowRoot.querySelector("#show-node-model");
+    const showNodeFirmwareInput = this.shadowRoot.querySelector("#show-node-firmware");
+    const showNodeVendorInput = this.shadowRoot.querySelector("#show-node-vendor");
+    const showNodeMacInput = this.shadowRoot.querySelector("#show-node-mac");
+    const showNodeIpInput = this.shadowRoot.querySelector("#show-node-ip");
+    const showUplinkInterfaceInput = this.shadowRoot.querySelector("#show-uplink-interface");
+    const showUplinkStateInput = this.shadowRoot.querySelector("#show-uplink-state");
+    const showClientConnectionInput = this.shadowRoot.querySelector("#show-client-connection");
+    const showClientIpInput = this.shadowRoot.querySelector("#show-client-ip");
+    const showClientMacInput = this.shadowRoot.querySelector("#show-client-mac");
+    const showClientInterfaceInput = this.shadowRoot.querySelector("#show-client-interface");
+    const showClientRatesInput = this.shadowRoot.querySelector("#show-client-rates");
 
     entitySelect?.addEventListener("change", (e) => {
       const val = e.target.value;
@@ -1355,6 +1479,30 @@ class FritzMeshCardEditor extends HTMLElement {
       };
       this._dispatch(cfg);
     });
+
+    const bindBool = (input, key) => {
+      input?.addEventListener("change", (e) => {
+        const cfg = { ...this._config };
+        if (e.target.checked) cfg[key] = true;
+        else cfg[key] = false;
+        this._dispatch(cfg);
+      });
+    };
+    bindBool(showNodeModelInput, "show_node_model");
+    bindBool(showNodeRateInput, "show_node_rate");
+    bindBool(showNodeTxInput, "show_node_tx");
+    bindBool(showNodeRxInput, "show_node_rx");
+    bindBool(showNodeFirmwareInput, "show_node_firmware");
+    bindBool(showNodeVendorInput, "show_node_vendor");
+    bindBool(showNodeMacInput, "show_node_mac");
+    bindBool(showNodeIpInput, "show_node_ip");
+    bindBool(showUplinkInterfaceInput, "show_uplink_interface");
+    bindBool(showUplinkStateInput, "show_uplink_state");
+    bindBool(showClientConnectionInput, "show_client_connection");
+    bindBool(showClientIpInput, "show_client_ip");
+    bindBool(showClientMacInput, "show_client_mac");
+    bindBool(showClientInterfaceInput, "show_client_interface");
+    bindBool(showClientRatesInput, "show_client_rates");
   }
 
   /** Fire the config-changed event that HA listens for. */

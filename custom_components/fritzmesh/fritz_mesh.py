@@ -428,8 +428,6 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
     # ── Pass 3b: Reconcile switch-linked topology (non-mesh intermediates) ──
     switch_uids = {uid for uid, entry in all_nodes_by_uid.items() if _is_network_switch(entry)}
 
-    # Capture direct switch links from the switch's own interfaces so we keep
-    # the correct media/type context for downstream devices.
     for switch_uid in switch_uids:
         switch_raw = all_nodes_by_uid[switch_uid]["_raw"]
         linked_mesh_candidates: list[tuple[str, str, str, str, int, int, int, int]] = []
@@ -466,9 +464,13 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         (other_uid, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx)
                     )
 
-                    # If a slave node is physically connected to a switch, model
-                    # the switch as its parent in the rendered tree.
-                    if other_entry["is_meshed"] and other_entry["mesh_role"] == "slave":
+                    # Only attach a slave node to this switch if the slave does NOT
+                    # already have an upstream mesh parent (avoids inverting uplink slaves).
+                    if (
+                        other_entry["is_meshed"]
+                        and other_entry["mesh_role"] == "slave"
+                        and other_uid not in mesh_node_parent
+                    ):
                         mesh_node_parent[other_uid] = (
                             switch_uid, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx
                         )
@@ -491,8 +493,8 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         )
                     )
 
-        # Parent the switch itself to the most plausible upstream node.
-        # Preference: master mesh node, then any other mesh node, then existing.
+        # Parent the switch itself to the upstream mesh node (master first, then
+        # a slave that already has an upstream parent, excluding any child of this switch).
         if switch_uid not in mesh_node_parent and linked_mesh_candidates:
             preferred = next(
                 (c for c in linked_mesh_candidates if all_nodes_by_uid[c[0]].get("mesh_role") == "master"),
@@ -500,7 +502,11 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
             )
             if preferred is None:
                 preferred = next(
-                    (c for c in linked_mesh_candidates if all_nodes_by_uid[c[0]].get("is_meshed")),
+                    (
+                        c for c in linked_mesh_candidates
+                        if all_nodes_by_uid[c[0]].get("is_meshed")
+                        and mesh_node_parent.get(c[0], (None,))[0] != switch_uid
+                    ),
                     linked_mesh_candidates[0],
                 )
             mesh_node_parent[switch_uid] = preferred
@@ -538,6 +544,8 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
             mesh_nodes_by_uid[uid].parent_cur_tx_kbps    = cur_tx
             mesh_nodes_by_uid[uid].parent_max_rx_kbps    = max_rx
             mesh_nodes_by_uid[uid].parent_max_tx_kbps    = max_tx
+
+
 
     # ── Pass 4: Collect unassigned clients ───────────────────────────────────
     # Build a set of all client UIDs that were successfully assigned to a

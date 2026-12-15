@@ -26,8 +26,8 @@
  *                                       # set to "" to hide the header entirely
  *   hide_offline_nodes: true            # optional; hide repeaters with
  *                                       # disconnected uplinks
- *   color_lines_by_speed: true          # optional; colour each node's uplink
- *                                       # line by its speed (default: false)
+ *   color_lines_by_speed: true          # optional; colour client lines and
+ *                                       # node uplink lines by speed (default: false)
  *   speed_threshold_low: 50             # Mbit/s; below → speed_color_low
  *   speed_threshold_medium: 100         # Mbit/s; below → speed_color_medium
  *   speed_color_low: "#f44336"
@@ -44,7 +44,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.11";
+const CARD_VERSION = "1.9.12";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -698,7 +698,27 @@ class FritzMeshCard extends HTMLElement {
     const tx = Number(node.parent_cur_tx_kbps) || Number(node.parent_max_tx_kbps) || 0;
     const rates = [rx, tx].filter((v) => v > 0);
     if (!rates.length) return "";
-    const mbps = Math.min(...rates) / 1000;
+    return this._speedColor(Math.min(...rates));
+  }
+
+  /**
+   * Colour for a client's connection line.  Uses the same speed value that
+   * connLabel() displays (WiFi: current RX, else max; LAN: max RX, else
+   * current) so the colour always matches the visible label.
+   */
+  _clientSpeedColor(client) {
+    if (!this._config?.color_lines_by_speed || !client) return "";
+    if (client.connection_state !== "CONNECTED") return "";
+    const kbps = client.connection_type === "WLAN"
+      ? (Number(client.cur_rx_kbps) || Number(client.max_rx_kbps) || 0)
+      : (Number(client.max_rx_kbps) || Number(client.cur_rx_kbps) || 0);
+    return kbps > 0 ? this._speedColor(kbps) : "";
+  }
+
+  /** Map a speed in kbit/s to the configured low / medium / high colour. */
+  _speedColor(kbps) {
+    const cfg = this._config;
+    const mbps = kbps / 1000;
     if (mbps < cfg.speed_threshold_low) return cfg.speed_color_low;
     if (mbps < cfg.speed_threshold_medium) return cfg.speed_color_medium;
     return cfg.speed_color_high;
@@ -826,10 +846,12 @@ class FritzMeshCard extends HTMLElement {
     const showClientIp = this._config?.show_client_ip === true;
     const entityId = this._resolveMoreInfoEntityId(client);
 
+    const clientLineColor = this._clientSpeedColor(client);
+    const clientLineStyle = clientLineColor ? ` style="--link-color: ${clientLineColor}"` : "";
     return `
       <div class="client-row${on ? "" : " off"}">
         <!-- Branch line: dashed for WiFi, solid for LAN -->
-        <div class="cl-line ${wifi ? "wifi" : "lan"}"></div>
+        <div class="cl-line ${wifi ? "wifi" : "lan"}"${clientLineStyle}></div>
         <!-- Speed / band label -->
         <span class="cl-label">${esc(label)}</span>
         <!-- Connection type icon (WiFi waves or Ethernet plug) -->
@@ -1389,8 +1411,8 @@ class FritzMeshCardEditor extends HTMLElement {
 
         <div>
           <label>Uplink line colouring</label>
-          <label class="toggle-row" for="color-lines-by-speed"><input id="color-lines-by-speed" type="checkbox" ${currentColorLinesBySpeed ? "checked" : ""} /><span>Colour node lines by uplink speed</span></label>
-          <div class="hint">Uses the slower of RX/TX. Nodes without speed data keep the line colour.</div>
+          <label class="toggle-row" for="color-lines-by-speed"><input id="color-lines-by-speed" type="checkbox" ${currentColorLinesBySpeed ? "checked" : ""} /><span>Colour lines by connection speed</span></label>
+          <div class="hint">Applies to client lines and repeater/switch uplinks. Lines without speed data keep the line colour.</div>
         </div>
 
         <div>
@@ -1985,10 +2007,10 @@ ha-card {
 
 /* Short horizontal line connecting the client to its section's backbone. */
 .cl-line       { flex-shrink: 0; width: 48px; height: 2px; }
-.cl-line.lan   { background: var(--green); }
+.cl-line.lan   { background: var(--link-color, var(--green)); }
 .cl-line.wifi  {
   background-image: repeating-linear-gradient(
-    to right, var(--green) 0, var(--green) 5px,
+    to right, var(--link-color, var(--green)) 0, var(--link-color, var(--green)) 5px,
     transparent 5px, transparent 10px);
 }
 

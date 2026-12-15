@@ -26,6 +26,13 @@
  *                                       # set to "" to hide the header entirely
  *   hide_offline_nodes: true            # optional; hide repeaters with
  *                                       # disconnected uplinks
+ *   color_lines_by_speed: true          # optional; colour each node's uplink
+ *                                       # line by its speed (default: false)
+ *   speed_threshold_low: 50             # Mbit/s; below → speed_color_low
+ *   speed_threshold_medium: 100         # Mbit/s; below → speed_color_medium
+ *   speed_color_low: "#f44336"
+ *   speed_color_medium: "#ffc107"
+ *   speed_color_high: "#4caf50"
  *
  * Data flow:
  *   Home Assistant state machine
@@ -37,7 +44,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.10";
+const CARD_VERSION = "1.9.11";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -143,6 +150,19 @@ function sanitizeFontScale(value, fallback = 100) {
   if (!Number.isFinite(n)) return fallback;
   return Math.max(80, Math.min(140, Math.round(n)));
 }
+
+function sanitizeThreshold(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+const SPEED_DEFAULTS = {
+  low: 50,              // Mbit/s – below this the uplink line is "low"
+  medium: 100,          // Mbit/s – below this the uplink line is "medium"
+  colorLow: "#f44336",
+  colorMedium: "#ffc107",
+  colorHigh: "#4caf50",
+};
 
 function cfgBool(value, fallback) {
   return value === undefined ? fallback : value === true;
@@ -364,6 +384,12 @@ class FritzMeshCard extends HTMLElement {
       master_panel_start_color: sanitizeHexColor(config.master_panel_start_color, "#1565c0"),
       master_panel_end_color: sanitizeHexColor(config.master_panel_end_color, "#1e88e5"),
       font_scale: sanitizeFontScale(config.font_scale, 100),
+      color_lines_by_speed: cfgBool(config.color_lines_by_speed, false),
+      speed_threshold_low: sanitizeThreshold(config.speed_threshold_low, SPEED_DEFAULTS.low),
+      speed_threshold_medium: sanitizeThreshold(config.speed_threshold_medium, SPEED_DEFAULTS.medium),
+      speed_color_low: sanitizeHexColor(config.speed_color_low, SPEED_DEFAULTS.colorLow),
+      speed_color_medium: sanitizeHexColor(config.speed_color_medium, SPEED_DEFAULTS.colorMedium),
+      speed_color_high: sanitizeHexColor(config.speed_color_high, SPEED_DEFAULTS.colorHigh),
       show_node_model: cfgBool(config.show_node_model, true),
       show_node_firmware: cfgBool(config.show_node_firmware, true),
       show_node_vendor: cfgBool(config.show_node_vendor, false),
@@ -618,10 +644,12 @@ class FritzMeshCard extends HTMLElement {
     const uplinkMeta = [];
     if (showUplinkInterface && node?.parent_interface_name) uplinkMeta.push(`Uplink ${node.parent_interface_name}`);
     if (showUplinkState && node?.parent_link_state) uplinkMeta.push(String(node.parent_link_state).toUpperCase());
+    const linkColor = this._uplinkSpeedColor(node);
+    const linkStyle = linkColor ? ` style="--link-color: ${linkColor}"` : "";
 
     return `
       <div class="section">
-        <div class="section-row">
+        <div class="section-row"${linkStyle}>
           <!-- Branch line: dashed for WiFi, solid for LAN -->
           <div class="h-line ${isWifi ? "wifi" : "lan"}"></div>
           <!-- Badge indicating the uplink medium to the parent mesh node -->
@@ -651,6 +679,29 @@ class FritzMeshCard extends HTMLElement {
         </div>
         ${childSections ? `<div class="children">${childSections}</div>` : ""}
       </div>`;
+  }
+
+  /**
+   * Colour for a node's uplink branch line, based on its uplink speed.
+   *
+   * Uses the slower of RX/TX (the bottleneck direction); per direction the
+   * current rate is preferred, falling back to the negotiated maximum.
+   * Returns "" (→ default line colour) when the feature is disabled, the
+   * uplink is disconnected, or no speed data is available.
+   */
+  _uplinkSpeedColor(node) {
+    const cfg = this._config;
+    if (!cfg?.color_lines_by_speed || !node) return "";
+    const linkState = String(node.parent_link_state || "").toUpperCase();
+    if (linkState && linkState !== "CONNECTED") return "";
+    const rx = Number(node.parent_cur_rx_kbps) || Number(node.parent_max_rx_kbps) || 0;
+    const tx = Number(node.parent_cur_tx_kbps) || Number(node.parent_max_tx_kbps) || 0;
+    const rates = [rx, tx].filter((v) => v > 0);
+    if (!rates.length) return "";
+    const mbps = Math.min(...rates) / 1000;
+    if (mbps < cfg.speed_threshold_low) return cfg.speed_color_low;
+    if (mbps < cfg.speed_threshold_medium) return cfg.speed_color_medium;
+    return cfg.speed_color_high;
   }
 
   _buildSlaveTree(master, slaves) {
@@ -1155,6 +1206,12 @@ class FritzMeshCardEditor extends HTMLElement {
     const currentMasterPanelStart = sanitizeHexColor(this._config.master_panel_start_color, "#1565c0");
     const currentMasterPanelEnd = sanitizeHexColor(this._config.master_panel_end_color, "#1e88e5");
     const currentFontScale = sanitizeFontScale(this._config.font_scale, 100);
+    const currentColorLinesBySpeed = cfgBool(this._config.color_lines_by_speed, false);
+    const currentSpeedLow = sanitizeThreshold(this._config.speed_threshold_low, SPEED_DEFAULTS.low);
+    const currentSpeedMedium = sanitizeThreshold(this._config.speed_threshold_medium, SPEED_DEFAULTS.medium);
+    const currentSpeedColorLow = sanitizeHexColor(this._config.speed_color_low, SPEED_DEFAULTS.colorLow);
+    const currentSpeedColorMedium = sanitizeHexColor(this._config.speed_color_medium, SPEED_DEFAULTS.colorMedium);
+    const currentSpeedColorHigh = sanitizeHexColor(this._config.speed_color_high, SPEED_DEFAULTS.colorHigh);
     const currentShowNodeModel = cfgBool(this._config.show_node_model, true);
     const currentShowNodeFirmware = cfgBool(this._config.show_node_firmware, true);
     const currentShowNodeVendor = cfgBool(this._config.show_node_vendor, false);
@@ -1331,6 +1388,37 @@ class FritzMeshCardEditor extends HTMLElement {
         </div>
 
         <div>
+          <label>Uplink line colouring</label>
+          <label class="toggle-row" for="color-lines-by-speed"><input id="color-lines-by-speed" type="checkbox" ${currentColorLinesBySpeed ? "checked" : ""} /><span>Colour node lines by uplink speed</span></label>
+          <div class="hint">Uses the slower of RX/TX. Nodes without speed data keep the line colour.</div>
+        </div>
+
+        <div>
+          <label for="speed-threshold-low">Low speed below (Mbit/s)</label>
+          <input id="speed-threshold-low" type="number" min="0" step="1" value="${esc(String(currentSpeedLow))}" />
+        </div>
+
+        <div>
+          <label for="speed-threshold-medium">Medium speed below (Mbit/s)</label>
+          <input id="speed-threshold-medium" type="number" min="0" step="1" value="${esc(String(currentSpeedMedium))}" />
+        </div>
+
+        <div>
+          <label for="speed-color-low">Low speed color</label>
+          <input id="speed-color-low" type="color" value="${esc(currentSpeedColorLow)}" />
+        </div>
+
+        <div>
+          <label for="speed-color-medium">Medium speed color</label>
+          <input id="speed-color-medium" type="color" value="${esc(currentSpeedColorMedium)}" />
+        </div>
+
+        <div>
+          <label for="speed-color-high">High speed color</label>
+          <input id="speed-color-high" type="color" value="${esc(currentSpeedColorHigh)}" />
+        </div>
+
+        <div>
           <label for="accent-color">Accent color</label>
           <input id="accent-color" type="color" value="${esc(currentAccentColor)}" />
         </div>
@@ -1480,6 +1568,18 @@ class FritzMeshCardEditor extends HTMLElement {
       this._dispatch(cfg);
     });
 
+    const q = (sel) => this.shadowRoot.querySelector(sel);
+    const bindSpeed = (sel, key, sanitize) => {
+      q(sel)?.addEventListener("change", (e) => {
+        this._dispatch({ ...this._config, [key]: sanitize(e.target.value) });
+      });
+    };
+    bindSpeed("#speed-threshold-low", "speed_threshold_low", (v) => sanitizeThreshold(v, SPEED_DEFAULTS.low));
+    bindSpeed("#speed-threshold-medium", "speed_threshold_medium", (v) => sanitizeThreshold(v, SPEED_DEFAULTS.medium));
+    bindSpeed("#speed-color-low", "speed_color_low", (v) => sanitizeHexColor(v, SPEED_DEFAULTS.colorLow));
+    bindSpeed("#speed-color-medium", "speed_color_medium", (v) => sanitizeHexColor(v, SPEED_DEFAULTS.colorMedium));
+    bindSpeed("#speed-color-high", "speed_color_high", (v) => sanitizeHexColor(v, SPEED_DEFAULTS.colorHigh));
+
     const bindBool = (input, key) => {
       input?.addEventListener("change", (e) => {
         const cfg = { ...this._config };
@@ -1488,6 +1588,7 @@ class FritzMeshCardEditor extends HTMLElement {
         this._dispatch(cfg);
       });
     };
+    bindBool(q("#color-lines-by-speed"), "color_lines_by_speed");
     bindBool(showNodeModelInput, "show_node_model");
     bindBool(showNodeRateInput, "show_node_rate");
     bindBool(showNodeTxInput, "show_node_tx");
@@ -1749,7 +1850,8 @@ ha-card {
   transform: translateY(-50%);
   width: 22px;
   height: 2px;
-  background: var(--green);
+  /* --link-color is set inline per slave row when colouring by uplink speed. */
+  background: var(--link-color, var(--green));
 }
 
 /* ── Horizontal extension line (backbone → label in slave sections) ── */
@@ -1760,11 +1862,11 @@ ha-card {
   flex-shrink: 0;
 }
 /* Solid line for LAN connections. */
-.h-line.lan  { background: var(--green); }
+.h-line.lan  { background: var(--link-color, var(--green)); }
 /* Dashed line for WiFi connections (repeating gradient trick). */
 .h-line.wifi {
   background-image: repeating-linear-gradient(
-    to right, var(--green) 0, var(--green) 5px,
+    to right, var(--link-color, var(--green)) 0, var(--link-color, var(--green)) 5px,
     transparent 5px, transparent 10px);
 }
 

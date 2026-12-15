@@ -85,9 +85,24 @@ The card supports full UI configuration in Lovelace Visual Editor:
 | Hide offline nodes | `on`, `off` | Hides disconnected repeaters and disconnected/unassigned client devices |
 | URL template | e.g. `http://{ip}`, `https://{ip}` | Used when clicking IP addresses (IPs are always clickable) |
 | Line / Accent / Text colors | color pickers | Card appearance customization |
+| Colour node lines by uplink speed | `on`, `off` (default `off`) | Colours each repeater/switch branch line by its uplink speed (slower of RX/TX; current rate, falling back to negotiated maximum). Nodes without speed data or with a disconnected uplink keep the line color |
+| Low / Medium speed below | Mbit/s (default `50` / `100`) | Thresholds: below *low* → low color, below *medium* → medium color, otherwise high color |
+| Low / Medium / High speed color | color pickers (default red / yellow / green) | Colors used for uplink speed colouring |
 | Master panel gradient start/end | color pickers | Color customization for the blue mesh-master panel |
 | Font size scale | `80`–`140` | Scales card text size in percent |
 
+YAML equivalent for uplink speed colouring:
+
+```yaml
+type: custom:fritzmesh-card
+entity: sensor.fritz_box_mesh_192_168_178_1_topology
+color_lines_by_speed: true
+speed_threshold_low: 50        # Mbit/s
+speed_threshold_medium: 100    # Mbit/s
+speed_color_low: "#f44336"
+speed_color_medium: "#ffc107"
+speed_color_high: "#4caf50"
+```
 
 ## Entities created
 

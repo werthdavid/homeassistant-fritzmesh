@@ -21,6 +21,7 @@ Integration life-cycle
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import homeassistant.helpers.config_validation as cv
@@ -55,9 +56,21 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 PLATFORMS = ["sensor", "binary_sensor"]
 
 _CARD_STATIC_URL = "/fritzmesh/fritzmesh-card.js"
-_CARD_VERSION = "1.9.3"
-_CARD_URL = f"{_CARD_STATIC_URL}?v={_CARD_VERSION}"
 _CARD_FILE = Path(__file__).parent / "www" / "fritzmesh-card.js"
+_CARD_VERSION_RE = re.compile(r'const CARD_VERSION\s*=\s*"([^"]+)"')
+
+
+def _read_card_url() -> str:
+    """Build the card URL with a cache-busting ``?v=`` taken from the JS file.
+
+    The version is read from ``CARD_VERSION`` in fritzmesh-card.js so the URL
+    changes with every card update and browsers fetch the new file.  Falls
+    back to the file's modification time if the constant cannot be found.
+    Blocking file I/O – call from the executor.
+    """
+    match = _CARD_VERSION_RE.search(_CARD_FILE.read_text(encoding="utf-8"))
+    version = match.group(1) if match else str(int(_CARD_FILE.stat().st_mtime))
+    return f"{_CARD_STATIC_URL}?v={version}"
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -84,6 +97,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _LOGGER.warning("fritzmesh-card.js not found at %s", _CARD_FILE)
         return True
 
+    card_url = await hass.async_add_executor_job(_read_card_url)
+
     # Step 1: serve the file over HTTP (needed regardless of registration method).
     try:
         from homeassistant.components.http import StaticPathConfig
@@ -95,13 +110,13 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _LOGGER.warning(
             "Could not register static path for fritzmesh-card (%s). "
             "Add '%s' manually as a Lovelace resource.",
-            exc, _CARD_URL,
+            exc, card_url,
         )
         return True
 
     # Step 2: register as a Lovelace module resource once HA has started.
     async def _register_resource(_event=None) -> None:
-        await _async_register_lovelace_resource_when_ready(hass, _CARD_URL)
+        await _async_register_lovelace_resource_when_ready(hass, card_url)
 
     if hass.is_running:
         # Integration was loaded after HA started (e.g. via developer tools).
@@ -114,7 +129,11 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
 
 async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> bool:
-    """Add *url* as a Lovelace module resource if it is not already present.
+    """Add *url* as a Lovelace module resource, or update a stale entry.
+
+    An existing entry for the same path but a different ``?v=`` (older card
+    version, or a URL the user entered manually) is rewritten to *url* so
+    browsers load the current card after an update.
 
     Returns True when the resource is (now) registered via the Lovelace
     storage API, False when the collection is unavailable (YAML mode) or an
@@ -133,9 +152,17 @@ async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> bo
 
         # Guard against duplicate entries accumulating across HA restarts.
         for item in resources.async_items():
-            if _strip_query(item.get("url", "")) == _strip_query(url):
+            item_url = item.get("url", "")
+            if _strip_query(item_url) != _strip_query(url):
+                continue
+            if item_url == url:
                 _LOGGER.debug("fritzmesh-card already in Lovelace resources, skipping")
-                return True
+            else:
+                await resources.async_update_item(item["id"], {"url": url})
+                _LOGGER.info(
+                    "fritzmesh-card Lovelace resource updated: %s -> %s", item_url, url
+                )
+            return True
 
         await resources.async_create_item({"res_type": "module", "url": url})
         return True

@@ -23,7 +23,7 @@ I have no business relationship with AVM, and this software is provided for info
 
 ## Prerequisites
 
-- Home Assistant 2023.6 or newer
+- Home Assistant 2024.12.0 or newer
 - AVM FRITZ!Box with mesh enabled (FRITZ!OS 7.0+)
 - A FRITZ!Box user account with **Smart Home** or admin permissions
   - FRITZ!Box UI → **System → FRITZ!Box Users** → create / select a user → enable access rights

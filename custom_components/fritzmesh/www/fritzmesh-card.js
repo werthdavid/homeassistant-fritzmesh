@@ -26,6 +26,8 @@
  *                                       # set to "" to hide the header entirely
  *   hide_offline_nodes: true            # optional; hide repeaters with
  *                                       # disconnected uplinks
+ *   show_client_network: true           # optional; mark WiFi clients as guest
+ *                                       # or home network (default: false)
  *   color_lines_by_speed: true          # optional; colour client lines and
  *                                       # node uplink lines by speed (default: false)
  *   speed_threshold_low: 50             # Mbit/s; below → speed_color_low
@@ -44,7 +46,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.12";
+const CARD_VERSION = "1.9.13";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -92,6 +94,17 @@ const ICON = {
     <path d="M8 3H5L2 7l3 4h3l1.5 2H9c-1.1 0-2 .9-2 2v4c0 1.1.9 2 2
     2h6c1.1 0 2-.9 2-2v-4c0-1.1-.9-2-2-2h-1.5L15 11h3l3-4-3-4h-3l-3
     4v.17L10 8.83V8l-2-5zm1 10h6v4H9v-4z"/>
+  </svg>`,
+
+  // Suitcase – WiFi client on the guest network.
+  guest: `<svg viewBox="0 0 24 24" fill="currentColor">
+    <path d="M10 2h4a2 2 0 0 1 2 2v2h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0
+    0 1-2-2V8a2 2 0 0 1 2-2h4V4a2 2 0 0 1 2-2zm4 4V4h-4v2h4z"/>
+  </svg>`,
+
+  // House – WiFi client on the home network.
+  home: `<svg viewBox="0 0 24 24" fill="currentColor">
+    <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
   </svg>`,
 
   // Question-mark circle – used for the "Unassigned" section and error state.
@@ -207,6 +220,18 @@ function getBand(ifaceName) {
   if (u.includes("2G") || u.startsWith("AP:2"))  return "2,4 GHz";   // German decimal comma
   if (u.startsWith("LAN") || u.startsWith("ETH")) return "LAN";
   return null;
+}
+
+/**
+ * Return true when a WiFi interface belongs to the guest network.
+ *
+ * The FRITZ!Box names guest access points "AP_GUEST:2G:0", "AP_GUEST:5G:0", …
+ *
+ * @param {string|null|undefined} ifaceName - The interface_name field from the topology.
+ * @returns {boolean}
+ */
+function isGuestInterface(ifaceName) {
+  return typeof ifaceName === "string" && ifaceName.toUpperCase().includes("GUEST");
 }
 
 /**
@@ -401,6 +426,7 @@ class FritzMeshCard extends HTMLElement {
       show_client_ip: cfgBool(config.show_client_ip, true),
       show_client_mac: cfgBool(config.show_client_mac, false),
       show_client_interface: cfgBool(config.show_client_interface, false),
+      show_client_network: cfgBool(config.show_client_network, false),
       show_client_rates: cfgBool(config.show_client_rates, false),
       show_node_rate: cfgBool(config.show_node_rate, true),
       show_node_tx: cfgBool(config.show_node_tx, true),
@@ -830,6 +856,7 @@ class FritzMeshCard extends HTMLElement {
     const showClientConn = this._config?.show_client_connection === true;
     const showClientMac = this._config?.show_client_mac === true;
     const showClientIface = this._config?.show_client_interface === true;
+    const showClientNetwork = this._config?.show_client_network === true;
     const showClientRates = this._config?.show_client_rates === true;
     const labelParts = [];
     if (showClientConn) labelParts.push(connLabel(client));
@@ -856,6 +883,13 @@ class FritzMeshCard extends HTMLElement {
         <span class="cl-label">${esc(label)}</span>
         <!-- Connection type icon (WiFi waves or Ethernet plug) -->
         <span class="cl-icon">${wifi ? ICON.wifi : ICON.lan}</span>
+        <!-- Guest / home network marker (WiFi clients only, optional) -->
+        ${showClientNetwork && wifi
+          ? (isGuestInterface(client.interface_name)
+              ? `<span class="cl-icon cl-net guest" title="Guest network">${ICON.guest}</span>`
+              : `<span class="cl-icon cl-net" title="Home network">${ICON.home}</span>`)
+          : ""
+        }
         <!-- Device hostname -->
         <button
           type="button"
@@ -1245,6 +1279,7 @@ class FritzMeshCardEditor extends HTMLElement {
     const currentShowClientIp = cfgBool(this._config.show_client_ip, true);
     const currentShowClientMac = cfgBool(this._config.show_client_mac, false);
     const currentShowClientInterface = cfgBool(this._config.show_client_interface, false);
+    const currentShowClientNetwork = cfgBool(this._config.show_client_network, false);
     const currentShowClientRates = cfgBool(this._config.show_client_rates, false);
     const currentShowNodeRate = cfgBool(this._config.show_node_rate, true);
     const currentShowNodeTx = cfgBool(this._config.show_node_tx, true);
@@ -1401,6 +1436,7 @@ class FritzMeshCardEditor extends HTMLElement {
           <label class="toggle-row" for="show-client-ip"><input id="show-client-ip" type="checkbox" ${currentShowClientIp ? "checked" : ""} /><span>Show IP</span></label>
           <label class="toggle-row" for="show-client-mac"><input id="show-client-mac" type="checkbox" ${currentShowClientMac ? "checked" : ""} /><span>Show MAC</span></label>
           <label class="toggle-row" for="show-client-interface"><input id="show-client-interface" type="checkbox" ${currentShowClientInterface ? "checked" : ""} /><span>Show interface name</span></label>
+          <label class="toggle-row" for="show-client-network"><input id="show-client-network" type="checkbox" ${currentShowClientNetwork ? "checked" : ""} /><span>Show guest/home network icon (WiFi)</span></label>
           <label class="toggle-row" for="show-client-rates"><input id="show-client-rates" type="checkbox" ${currentShowClientRates ? "checked" : ""} /><span>Show TX/RX rates</span></label>
         </div>
 
@@ -1495,6 +1531,7 @@ class FritzMeshCardEditor extends HTMLElement {
     const showClientIpInput = this.shadowRoot.querySelector("#show-client-ip");
     const showClientMacInput = this.shadowRoot.querySelector("#show-client-mac");
     const showClientInterfaceInput = this.shadowRoot.querySelector("#show-client-interface");
+    const showClientNetworkInput = this.shadowRoot.querySelector("#show-client-network");
     const showClientRatesInput = this.shadowRoot.querySelector("#show-client-rates");
 
     entitySelect?.addEventListener("change", (e) => {
@@ -1625,6 +1662,7 @@ class FritzMeshCardEditor extends HTMLElement {
     bindBool(showClientIpInput, "show_client_ip");
     bindBool(showClientMacInput, "show_client_mac");
     bindBool(showClientInterfaceInput, "show_client_interface");
+    bindBool(showClientNetworkInput, "show_client_network");
     bindBool(showClientRatesInput, "show_client_rates");
   }
 
@@ -2026,6 +2064,8 @@ ha-card {
 /* Small WiFi / LAN icon next to the speed label. */
 .cl-icon      { width: 15px; height: 15px; flex-shrink: 0; color: var(--text-dim); }
 .cl-icon svg  { width: 100%; height: 100%; }
+.cl-net       { width: 13px; height: 13px; }
+.cl-net.guest { color: var(--warning-color, #ffa600); }
 
 /* Device hostname: blue + bold when connected, plain when disconnected. */
 .cl-name { font-size: .84em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

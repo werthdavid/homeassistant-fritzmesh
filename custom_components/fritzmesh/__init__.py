@@ -1,4 +1,4 @@
-"""Fritz!Box Mesh custom component.
+"""FRITZ!Box Mesh custom component.
 
 Integration life-cycle
 ──────────────────────
@@ -9,7 +9,7 @@ Integration life-cycle
                           manually in the HA dashboard.
 
 2. async_setup_entry()  – Called once per config entry (i.e. once per
-                          Fritz!Box the user has configured).  Creates the
+                          FRITZ!Box the user has configured).  Creates the
                           FritzMeshCoordinator, does the first data refresh,
                           then forwards setup to each platform (sensor,
                           binary_sensor).
@@ -225,7 +225,7 @@ def _strip_query(url: str) -> str:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Fritz!Box Mesh from a config entry."""
+    """Set up FRITZ!Box Mesh from a config entry."""
     coordinator = FritzMeshCoordinator(
         hass=hass,
         host=entry.data[CONF_HOST],

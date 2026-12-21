@@ -1,6 +1,6 @@
 """Decides which mesh clients and nodes get Home Assistant entities.
 
-The mesh topology contains every device the Fritz!Box has ever seen, including
+The mesh topology contains every device the FRITZ!Box has ever seen, including
 guests and devices with changing MAC addresses.  The options let the user limit
 entities to selected clients and skip network switches.  Only the entities are
 affected: the topology sensor (and the Lovelace card) always shows everything.

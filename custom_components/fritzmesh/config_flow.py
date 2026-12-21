@@ -1,8 +1,8 @@
-"""Config flow for Fritz!Box Mesh integration.
+"""Config flow for FRITZ!Box Mesh integration.
 
 Home Assistant uses "config flows" to drive the UI wizard that appears when
 a user clicks "Add Integration".  This module defines the single-step form
-that collects Fritz!Box connection details, validates them by attempting a
+that collects FRITZ!Box connection details, validates them by attempting a
 real connection, and stores the result as a ConfigEntry.
 
 Flow steps
@@ -70,12 +70,12 @@ _LOGGER = logging.getLogger(__name__)
 #
 # vol.Required  → the field is mandatory; the form won't submit without it.
 # vol.Optional  → the field may be left blank (empty string is fine for creds
-#                 when the Fritz!Box has no password set).
+#                 when the FRITZ!Box has no password set).
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST, default=DEFAULT_HOST): str,
         vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
-        # Credentials are optional because some Fritz!Box units ship without a
+        # Credentials are optional because some FRITZ!Box units ship without a
         # password on the local network.
         vol.Optional(CONF_USERNAME, default=""): str,
         vol.Optional(CONF_PASSWORD, default=""): str,
@@ -145,7 +145,7 @@ def _build_options_schema(
 
 
 async def _validate_input(hass: HomeAssistant, data: dict) -> None:
-    """Validate credentials by attempting a real connection to the Fritz!Box.
+    """Validate credentials by attempting a real connection to the FRITZ!Box.
 
     Constructs a FritzMeshFetcher with the user-supplied values and calls
     fetch() in an executor thread (because fritzconnection is synchronous).
@@ -184,7 +184,7 @@ async def _validate_input(hass: HomeAssistant, data: dict) -> None:
 
 
 class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a UI config flow for Fritz!Box Mesh.
+    """Handle a UI config flow for FRITZ!Box Mesh.
 
     HA discovers this class via the `domain=DOMAIN` class argument and
     routes the "Add Integration" wizard to it.
@@ -224,7 +224,7 @@ class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            # Use the hostname as a unique ID so that the same Fritz!Box
+            # Use the hostname as a unique ID so that the same FRITZ!Box
             # cannot be added twice.  async_abort() is called automatically
             # if the ID is already registered.
             await self.async_set_unique_id(user_input[CONF_HOST])
@@ -264,7 +264,7 @@ class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class FritzMeshOptionsFlow(config_entries.OptionsFlow):
-    """Handle options for an existing Fritz!Box Mesh config entry."""
+    """Handle options for an existing FRITZ!Box Mesh config entry."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         """Initialise options flow."""

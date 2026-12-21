@@ -1,4 +1,4 @@
-"""Binary sensor platform for Fritz!Box Mesh (per-client connectivity).
+"""Binary sensor platform for FRITZ!Box Mesh (per-client connectivity).
 
 Entities created
 ────────────────
@@ -53,7 +53,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Fritz!Box Mesh binary sensor entities for a given config entry.
+    """Set up FRITZ!Box Mesh binary sensor entities for a given config entry.
 
     Registers a coordinator listener that creates a ClientConnectivitySensor for
     every client MAC that hasn't been seen before.  The listener is also called
@@ -156,7 +156,7 @@ class ClientConnectivitySensor(
         Returns:
             True  if connection_state == "CONNECTED".
             False if the client is not in the latest topology data (e.g. it was
-                  removed from the Fritz!Box host list) or has any other state
+                  removed from the FRITZ!Box host list) or has any other state
                   ("DISCONNECTED", "unknown", etc.).
         """
         entry = self.coordinator.data.clients_by_mac.get(self._client_mac)

@@ -1,4 +1,4 @@
-"""DataUpdateCoordinator for Fritz!Box Mesh.
+"""DataUpdateCoordinator for FRITZ!Box Mesh.
 
 The coordinator is the central hub for all data in this integration.
 Home Assistant's DataUpdateCoordinator handles the polling timer and ensures
@@ -18,7 +18,7 @@ Data flow
       │
       │  FritzMeshFetcher.fetch()
       ▼
-  Fritz!Box TR-064 / SOAP       ← network I/O
+  FRITZ!Box TR-064 / SOAP       ← network I/O
 
   The parsed MeshTopology is converted into a FritzMeshData object and
   returned to the coordinator, which then notifies all registered listeners
@@ -64,7 +64,7 @@ _LOGGER = logging.getLogger(__name__)
 
 @dataclass
 class FritzMeshData:
-    """Snapshot of the Fritz!Box mesh topology returned by a single coordinator refresh.
+    """Snapshot of the FRITZ!Box mesh topology returned by a single coordinator refresh.
 
     Both dicts are keyed by MAC address (upper-case, colon-separated) so that
     entity objects can look up the latest data for their device in O(1) time
@@ -72,7 +72,7 @@ class FritzMeshData:
 
     Attributes:
         mesh_nodes_by_mac:
-            Maps MAC address → MeshNode for every Fritz!Box device that is
+            Maps MAC address → MeshNode for every FRITZ!Box device that is
             part of the mesh (master router plus all repeater slaves).
 
         clients_by_mac:
@@ -93,7 +93,7 @@ class FritzMeshData:
 # ── Coordinator ───────────────────────────────────────────────────────────────
 
 class FritzMeshCoordinator(DataUpdateCoordinator[FritzMeshData]):
-    """Polls the Fritz!Box and distributes topology data to all platforms.
+    """Polls the FRITZ!Box and distributes topology data to all platforms.
 
     Inherits from DataUpdateCoordinator which provides:
       • Automatic periodic scheduling via `update_interval`.
@@ -101,7 +101,7 @@ class FritzMeshCoordinator(DataUpdateCoordinator[FritzMeshData]):
       • Listener management: entities subscribe via async_add_listener().
       • Error propagation: UpdateFailed exceptions mark entities unavailable.
 
-    One coordinator instance is created per config entry (i.e. per Fritz!Box).
+    One coordinator instance is created per config entry (i.e. per FRITZ!Box).
     """
 
     def __init__(
@@ -121,7 +121,7 @@ class FritzMeshCoordinator(DataUpdateCoordinator[FritzMeshData]):
 
         Args:
             hass:          The Home Assistant instance.
-            host:          Fritz!Box hostname or IP address.
+            host:          FRITZ!Box hostname or IP address.
             port:          TR-064 port (49000 for HTTP, 49443 for HTTPS).
             username:      Web-UI username (may be empty string).
             password:      Web-UI password (may be empty string).
@@ -150,7 +150,7 @@ class FritzMeshCoordinator(DataUpdateCoordinator[FritzMeshData]):
     # ── Internal helpers ──────────────────────────────────────────────────────
 
     def _fetch(self) -> MeshTopology:
-        """Perform a blocking fetch from the Fritz!Box.
+        """Perform a blocking fetch from the FRITZ!Box.
 
         This method is intentionally synchronous because fritzconnection uses
         Python's `socket` module directly (no asyncio support).  It must be
@@ -234,7 +234,7 @@ class FritzMeshCoordinator(DataUpdateCoordinator[FritzMeshData]):
         except Exception as err:
             # Wrapping in UpdateFailed causes HA to set entity availability to
             # False and surface a clear error in the logs / repairs panel.
-            raise UpdateFailed(f"Error communicating with Fritz!Box: {err}") from err
+            raise UpdateFailed(f"Error communicating with FRITZ!Box: {err}") from err
 
         # ── Build mesh-node index ────────────────────────────────────────────
         # Skip nodes without a MAC (shouldn't happen, but defensive coding).

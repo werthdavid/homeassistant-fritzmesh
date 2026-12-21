@@ -1,8 +1,8 @@
-"""Sensor platform for Fritz!Box Mesh.
+"""Sensor platform for FRITZ!Box Mesh.
 
 Entities created
 ────────────────
-Per-mesh-node (one set per Fritz!Box / repeater discovered):
+Per-mesh-node (one set per FRITZ!Box / repeater discovered):
   • MeshNodeCountSensor("connected_devices") – total client count
   • MeshNodeCountSensor("wifi_devices")      – WLAN client count
   • MeshNodeCountSensor("lan_devices")       – LAN client count
@@ -50,7 +50,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Fritz!Box Mesh sensor entities for a given config entry.
+    """Set up FRITZ!Box Mesh sensor entities for a given config entry.
 
     This function is called by HA when the integration is loaded.  It:
       1. Creates the one-per-entry topology sensor immediately.
@@ -228,7 +228,7 @@ class MeshNodeCountSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity)
             # Count all clients regardless of connection type.
             return len(node.clients)
         if self._sensor_key == "wifi_devices":
-            # Count only wireless clients (WLAN = Wireless LAN in Fritz!Box terminology).
+            # Count only wireless clients (WLAN = Wireless LAN in FRITZ!Box terminology).
             return sum(1 for c in node.clients if c.connection_type == "WLAN")
         if self._sensor_key == "lan_devices":
             # Count only wired Ethernet clients.
@@ -367,7 +367,7 @@ class ClientMeshNodeSensor(_ClientSensorBase):
 class ClientConnectionSensor(_ClientSensorBase):
     """Reports the connection medium for a client device: "WiFi" or "LAN".
 
-    State is a human-readable string rather than the raw Fritz!Box value
+    State is a human-readable string rather than the raw FRITZ!Box value
     ("WLAN") to be more immediately understandable in the HA dashboard.
     """
 
@@ -392,12 +392,12 @@ class ClientConnectionSensor(_ClientSensorBase):
             return None
         client, _ = entry
 
-        # Translate Fritz!Box internal strings to user-friendly labels.
+        # Translate FRITZ!Box internal strings to user-friendly labels.
         if client.connection_type == "WLAN":
             return "WiFi"
         if client.connection_type == "LAN":
             return "LAN"
-        # Fallback: return whatever string the Fritz!Box gave us, or None.
+        # Fallback: return whatever string the FRITZ!Box gave us, or None.
         return client.connection_type or None
 
 
@@ -416,7 +416,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
         This gives a useful at-a-glance count in the entity list.
 
     Attributes (extra_state_attributes):
-        host:               The Fritz!Box IP/hostname configured by the user.
+        host:               The FRITZ!Box IP/hostname configured by the user.
         mesh_nodes:         Ordered list of node dicts (master first, then
                             slaves alphabetically).  Each dict includes the
                             node's name, MAC, role, model, firmware, and a
@@ -459,7 +459,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
         # the individual mesh node or client device cards.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
-            name=f"Fritz!Box Mesh ({self._host})",
+            name=f"FRITZ!Box Mesh ({self._host})",
         )
 
     # ── State ─────────────────────────────────────────────────────────────────

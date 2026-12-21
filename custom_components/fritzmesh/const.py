@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# const.py – Shared constants for the Fritz!Box Mesh integration
+# const.py – Shared constants for the FRITZ!Box Mesh integration
 #
 # All string keys and default values live here so that a single change
 # propagates everywhere: config_flow, coordinator, sensors, etc.
@@ -14,10 +14,10 @@ DOMAIN = "fritzmesh"
 # dict.  They also match the field names in the config-flow schema so that
 # `user_input` can be passed directly to the entry without remapping.
 
-CONF_HOST     = "host"          # Fritz!Box hostname or IP address
+CONF_HOST     = "host"          # FRITZ!Box hostname or IP address
 CONF_PORT     = "port"          # TR-064 service port (HTTP: 49000, HTTPS: 49443)
-CONF_USERNAME = "username"      # Fritz!Box web-UI username (may be empty)
-CONF_PASSWORD = "password"      # Fritz!Box web-UI password
+CONF_USERNAME = "username"      # FRITZ!Box web-UI username (may be empty)
+CONF_PASSWORD = "password"      # FRITZ!Box web-UI password
 CONF_USE_TLS  = "use_tls"       # Whether to use HTTPS for the TR-064 connection
 CONF_POLL_INTERVAL = "poll_interval"  # How often (seconds) to refresh topology
 CONF_DEBUG_MODE = "debug_mode"  # How to expose raw mesh JSON for troubleshooting
@@ -29,7 +29,7 @@ CONF_SWITCH_ENTITIES = "switch_entities"  # Whether network switches get entitie
 
 # ── Defaults ────────────────────────────────────────────────────────────────
 # Sensible defaults shown in the config-flow form.  192.168.178.1 is the
-# factory default IP of every AVM Fritz!Box sold in German-speaking markets.
+# factory default IP of every AVM FRITZ!Box sold in German-speaking markets.
 # Port 49000 is the standard TR-064 HTTP port; TLS would use 49443.
 
 DEFAULT_HOST          = "192.168.178.1"

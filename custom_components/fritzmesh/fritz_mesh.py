@@ -1,5 +1,5 @@
 """
-Fritz!Box mesh topology fetcher using fritzconnection.
+FRITZ!Box mesh topology fetcher using fritzconnection.
 
 Overview
 ────────
@@ -8,18 +8,18 @@ responsibilities:
 
   1. **Data classes** – Plain Python dataclasses that model the mesh network:
        ClientDevice   – a non-mesh device (phone, laptop, smart-TV, …)
-       MeshNode       – a Fritz!Box or repeater that participates in the mesh
+       MeshNode       – a FRITZ!Box or repeater that participates in the mesh
        MeshTopology   – the root container holding all nodes and clients
 
   2. **Parsing** – parse_mesh_topology() converts the raw JSON dict returned
-     by fritzconnection into the typed dataclass tree above.  The Fritz!Box
+     by fritzconnection into the typed dataclass tree above.  The FRITZ!Box
      JSON uses a graph structure (nodes + interfaces + links); this function
      walks that graph and builds an easy-to-consume object model.
 
   3. **Fetching** – FritzMeshFetcher wraps fritzconnection, calls the
      TR-064/UPnP service, and returns a fully parsed MeshTopology.
 
-Fritz!Box mesh topology JSON structure (simplified)
+FRITZ!Box mesh topology JSON structure (simplified)
 ────────────────────────────────────────────────────
   {
     "schema_version": "1.8",
@@ -75,16 +75,16 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ClientDevice:
-    """A non-mesh network device connected to the Fritz!Box network.
+    """A non-mesh network device connected to the FRITZ!Box network.
 
     Represents laptops, phones, smart-TVs, IoT gadgets, etc. – anything
-    that does NOT have the `is_meshed` flag set in the Fritz!Box JSON.
+    that does NOT have the `is_meshed` flag set in the FRITZ!Box JSON.
 
-    Speed fields are in kbit/s.  0 means the Fritz!Box didn't report a value
+    Speed fields are in kbit/s.  0 means the FRITZ!Box didn't report a value
     (common for LAN devices or disconnected clients).
 
     Attributes:
-        uid:              Raw UID string from the Fritz!Box JSON (e.g. "landevice1234").
+        uid:              Raw UID string from the FRITZ!Box JSON (e.g. "landevice1234").
         name:             Human-readable hostname; may be enriched later from FritzHosts.
         mac:              MAC address in upper-case colon notation ("AA:BB:CC:DD:EE:FF").
         connection_type:  "WLAN" for wireless, "LAN" for wired, "" if unknown.
@@ -94,7 +94,7 @@ class ClientDevice:
         cur_tx_kbps:      Current transmit throughput in kbit/s.
         max_rx_kbps:      Negotiated (maximum possible) receive speed in kbit/s.
         max_tx_kbps:      Negotiated (maximum possible) transmit speed in kbit/s.
-        interface_name:   Raw interface name from Fritz!Box (e.g. "AP:5G:0", "LAN:1").
+        interface_name:   Raw interface name from FRITZ!Box (e.g. "AP:5G:0", "LAN:1").
                           The Lovelace card parses this to derive the WiFi band.
     """
     uid: str
@@ -112,18 +112,18 @@ class ClientDevice:
 
 @dataclass
 class MeshNode:
-    """A Fritz!Box device that participates in the mesh network.
+    """A FRITZ!Box device that participates in the mesh network.
 
     This includes the master router AND any repeaters (slaves).  Every mesh
     node can have clients attached to it and, for slaves, a reference to the
     upstream node it is connected to (its "parent").
 
     Attributes:
-        uid:                   Raw UID from the Fritz!Box JSON.
+        uid:                   Raw UID from the FRITZ!Box JSON.
         name:                  Device name (e.g. "FRITZ!Box 7590 AX").
         mac:                   MAC address; used as a stable unique identifier.
         role:                  "master" for the primary router, "slave" for repeaters,
-                               "unknown" when the Fritz!Box doesn't report a role.
+                               "unknown" when the FRITZ!Box doesn't report a role.
         model:                 Hardware model string (e.g. "FRITZ!Repeater 2400").
         vendor:                Manufacturer name (almost always "AVM").
         firmware:              Firmware version string.
@@ -160,16 +160,16 @@ class MeshNode:
 
 @dataclass
 class MeshTopology:
-    """Root container for a complete Fritz!Box mesh snapshot.
+    """Root container for a complete FRITZ!Box mesh snapshot.
 
     Attributes:
-        schema_version:    The Fritz!Box JSON schema version string (e.g. "1.8").
+        schema_version:    The FRITZ!Box JSON schema version string (e.g. "1.8").
                            Tracked for future compatibility checks.
         mesh_nodes:        Ordered list of MeshNode objects; master is always first,
                            then slaves alphabetically.
         unassigned_clients: ClientDevice objects seen in the topology JSON but not
                             linked to any mesh node (can happen with stale entries).
-        raw:               The original unprocessed dict from the Fritz!Box; kept
+        raw:               The original unprocessed dict from the FRITZ!Box; kept
                            here for debugging but not normally used by HA entities.
     """
     schema_version: str
@@ -250,7 +250,7 @@ def _is_network_switch(entry: dict) -> bool:
 # ── Main parser ───────────────────────────────────────────────────────────────
 
 def parse_mesh_topology(raw: dict) -> MeshTopology:
-    """Parse the raw mesh JSON from Fritz!Box into a structured MeshTopology.
+    """Parse the raw mesh JSON from FRITZ!Box into a structured MeshTopology.
 
     Algorithm overview
     ──────────────────
@@ -549,7 +549,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
 
     # Any non-mesh node not in the assigned set becomes an unassigned client.
     # This can happen for recently-disconnected devices that are still tracked
-    # by the Fritz!Box but whose link entry has vanished.
+    # by the FRITZ!Box but whose link entry has vanished.
     unassigned: list[ClientDevice] = []
     for uid, entry in all_nodes_by_uid.items():
         if not entry["is_meshed"] and uid not in assigned_client_uids:
@@ -597,10 +597,10 @@ def load_mesh_topology_from_json_file(path: str, config_dir: str | None = None) 
 def enrich_with_host_info(topology: MeshTopology, hosts_info: list[dict]) -> None:
     """Cross-reference client devices with FritzHosts data to add IPs and better names.
 
-    The mesh topology JSON from Fritz!Box sometimes contains only UIDs or
+    The mesh topology JSON from FRITZ!Box sometimes contains only UIDs or
     truncated device names.  The FritzHosts service (a separate TR-064 call)
     provides a richer host table with IP addresses, MAC addresses, and the
-    hostnames that appear in the Fritz!Box UI.
+    hostnames that appear in the FRITZ!Box UI.
 
     This function mutates ClientDevice objects in-place; it does not create
     new objects or return anything.
@@ -645,10 +645,10 @@ def enrich_with_host_info(topology: MeshTopology, hosts_info: list[dict]) -> Non
 # ── Fetcher class ─────────────────────────────────────────────────────────────
 
 class FritzMeshFetcher:
-    """High-level fetcher: connects to a Fritz!Box and returns a parsed MeshTopology.
+    """High-level fetcher: connects to a FRITZ!Box and returns a parsed MeshTopology.
 
     Uses fritzconnection (a third-party library) to speak the TR-064 SOAP
-    protocol over HTTP(S) to the Fritz!Box.  All I/O is blocking/synchronous;
+    protocol over HTTP(S) to the FRITZ!Box.  All I/O is blocking/synchronous;
     callers in async contexts (e.g. the coordinator) must run this in an
     executor thread.
 
@@ -669,10 +669,10 @@ class FritzMeshFetcher:
         """Initialise the fetcher with connection parameters.
 
         Args:
-            address:  Hostname or IP of the Fritz!Box (e.g. "192.168.178.1").
+            address:  Hostname or IP of the FRITZ!Box (e.g. "192.168.178.1").
             port:     TR-064 port; 49000 for HTTP, 49443 for HTTPS.
-            user:     Fritz!Box web-UI username.  May be empty.
-            password: Fritz!Box web-UI password.  May be empty.
+            user:     FRITZ!Box web-UI username.  May be empty.
+            password: FRITZ!Box web-UI password.  May be empty.
             use_tls:  True to use HTTPS, False to use plain HTTP.
             timeout:  Socket timeout in seconds for each SOAP call.
         """
@@ -696,7 +696,7 @@ class FritzMeshFetcher:
             An initialised FritzConnection ready for SOAP calls.
         """
         if self._fc is None:
-            logger.info("Connecting to Fritz!Box at %s:%s", self.address, self.port)
+            logger.info("Connecting to FRITZ!Box at %s:%s", self.address, self.port)
             self._fc = FritzConnection(
                 address=self.address,
                 port=self.port,
@@ -708,7 +708,7 @@ class FritzMeshFetcher:
         return self._fc
 
     def fetch(self) -> MeshTopology:
-        """Connect to Fritz!Box and return the fully parsed mesh topology.
+        """Connect to FRITZ!Box and return the fully parsed mesh topology.
 
         Execution order:
           1. Obtain (or reuse) a FritzConnection.

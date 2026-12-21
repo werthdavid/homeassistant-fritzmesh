@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Fritz!Box Mesh Setup",
-        "description": "Enter your Fritz!Box connection details.",
+        "title": "FRITZ!Box Mesh Setup",
+        "description": "Enter your FRITZ!Box connection details.",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -18,19 +18,19 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to Fritz!Box. Check host, port and TLS setting.",
+      "cannot_connect": "Failed to connect to FRITZ!Box. Check host, port and TLS setting.",
       "invalid_auth": "Invalid username or password.",
       "invalid_debug_json": "Debug JSON is invalid or file path is not readable.",
       "unknown": "Unexpected error — check the Home Assistant logs."
     },
     "abort": {
-      "already_configured": "This Fritz!Box is already configured."
+      "already_configured": "This FRITZ!Box is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Fritz!Box Mesh Options",
+        "title": "FRITZ!Box Mesh Options",
         "description": "Adjust polling and debug output.",
         "data": {
           "client_mode": "Create entities for",

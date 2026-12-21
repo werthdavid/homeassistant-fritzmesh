@@ -226,6 +226,25 @@ def _find_parent_link(node_uid: str, all_nodes_by_uid: dict) -> tuple[Optional[s
     return None, "", "", ""
 
 
+def _parent_link_rank(link: tuple) -> tuple[bool, bool]:
+    """Rank a parent link record: active links first, then wired ones."""
+    connected = link[2] == "CONNECTED"
+    return (connected, connected and link[1] == "LAN")
+
+
+def _offer_parent_link(mesh_node_parent: dict[str, tuple], child_uid: str, link: tuple) -> None:
+    """Record `link` as the uplink of `child_uid` unless a better one is known.
+
+    A repeater can list several links to its parent, e.g. a WLAN link that went
+    down when a cable was plugged in next to the now active LAN link.  The
+    first link found wins, except that an active link replaces an inactive one
+    and an active LAN link replaces an active WLAN link.
+    """
+    current = mesh_node_parent.get(child_uid)
+    if current is None or _parent_link_rank(link) > _parent_link_rank(current):
+        mesh_node_parent[child_uid] = link
+
+
 def _extract_primary_ipv4(ip_addresses: list[dict] | None) -> Optional[str]:
     """Extract the first IPv4 address (without CIDR suffix) from node ip list."""
     if not ip_addresses:
@@ -395,17 +414,17 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                     if n1_role == "master" and n2_role == "slave":
                         # n1 (master) is the parent of n2 (slave).
                         # Only record the first (most authoritative) link found.
-                        if n2 not in mesh_node_parent:
-                            mesh_node_parent[n2] = (
-                                n1, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx
-                            )
+                        _offer_parent_link(
+                            mesh_node_parent, n2,
+                            (n1, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                        )
 
                     elif n1_role == "slave" and n2_role == "master":
                         # n2 (master) is the parent of n1 (slave).
-                        if n1 not in mesh_node_parent:
-                            mesh_node_parent[n1] = (
-                                n2, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx
-                            )
+                        _offer_parent_link(
+                            mesh_node_parent, n1,
+                            (n2, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                        )
 
                     elif n1_role == "slave" and n2_role == "slave":
                         # Daisy-chained slaves: infer direction from interface
@@ -413,17 +432,17 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         # downstream node, so n1 is child of n2 in that case.
                         iface_name_u = iface_name.upper()
                         if "UPLINK" in iface_name_u:
-                            if n1 not in mesh_node_parent:
-                                mesh_node_parent[n1] = (
-                                    n2, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx
-                                )
+                            _offer_parent_link(
+                                mesh_node_parent, n1,
+                                (n2, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                            )
                         else:
                             # Fallback heuristic when interface naming is not
                             # informative: keep previous behaviour.
-                            if n2 not in mesh_node_parent:
-                                mesh_node_parent[n2] = (
-                                    n1, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx
-                                )
+                            _offer_parent_link(
+                                mesh_node_parent, n2,
+                                (n1, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                            )
 
     # ── Pass 3b: Reconcile switch-linked topology (non-mesh intermediates) ──
     switch_uids = {uid for uid, entry in all_nodes_by_uid.items() if _is_network_switch(entry)}

@@ -14,7 +14,7 @@ I have no business relationship with AVM, and this software is provided for info
 ## Features
 
 - **Native HA entities** — sensors and binary sensors appear directly in HA, no YAML, no MQTT
-- **Per mesh node** — Connected/WiFi/LAN count sensors plus current RX/TX rate sensors
+- **Per mesh node** — Connected/WiFi/LAN count sensors plus current RX/TX rate sensors and an Uplink sensor (LAN/WiFi) for repeaters
 - **Per client device** — connectivity binary sensor, Mesh Node sensor, Connection type sensor
 - **Custom Lovelace card with visual editor** — configure sorting, click behavior target, transfer metric mode, colors, and font scaling in UI
 - **Dynamic discovery** — new devices appearing on the network are added without restarting HA
@@ -129,6 +129,7 @@ speed_color_high: "#4caf50"
 | `{node} LAN Devices` | sensor | `2` |
 | `{node} Current RX Rate` | sensor | `1733000` (`kbit/s`) |
 | `{node} Current TX Rate` | sensor | `1201000` (`kbit/s`) |
+| `{node} Uplink` | sensor | `LAN` or `WiFi` — how a repeater or switch reaches its parent node; unknown while the uplink is down. Not created for the mesh master |
 
 **Per client device** (device = laptop, phone, etc., identified by MAC):
 

@@ -39,6 +39,7 @@ _NODE_SUFFIXES = (
     "lan_devices",
     "current_rx_rate",
     "current_tx_rate",
+    "uplink",
 )
 
 

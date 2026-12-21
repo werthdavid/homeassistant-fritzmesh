@@ -128,6 +128,9 @@ async def async_setup_entry(
                         ),
                     ]
                 )
+                # The master has no uplink; repeaters and switches do.
+                if node.role != "master":
+                    new_entities.append(MeshNodeUplinkSensor(coordinator, entry, node))
 
         # ── Client sensors ──────────────────────────────────────────────────
         for mac, client in tracked_clients(hass, entry, coordinator).items():
@@ -277,6 +280,77 @@ class MeshNodeRateSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity):
         if self._direction == "rx":
             return sum(max(0, c.cur_rx_kbps) for c in node.clients)
         return sum(max(0, c.cur_tx_kbps) for c in node.clients)
+
+
+class MeshNodeUplinkSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity):
+    """Reports how a repeater or switch reaches its parent node: "WiFi" or "LAN".
+
+    The state is unknown while the uplink is down or no parent is known.
+    """
+
+    has_entity_name = True
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["LAN", "WiFi"]
+    _attr_name = "Uplink"
+
+    def __init__(
+        self,
+        coordinator: FritzMeshCoordinator,
+        entry: ConfigEntry,
+        node: MeshNode,
+    ) -> None:
+        super().__init__(coordinator)
+        self._node_mac = node.mac
+        self._attr_unique_id = f"{entry.entry_id}_{node.mac}_uplink"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, node.mac)},
+            name=node.name,
+            model=node.model,
+            manufacturer=node.vendor,
+            sw_version=node.firmware,
+        )
+
+    @property
+    def _node(self) -> MeshNode | None:
+        return self.coordinator.data.mesh_nodes_by_mac.get(self._node_mac)
+
+    @property
+    def native_value(self) -> str | None:
+        """Return "WiFi" or "LAN" for an active uplink, otherwise None."""
+        node = self._node
+        if node is None or node.parent_link_state != "CONNECTED":
+            return None
+        # Same labels as the per-client Connection sensor.
+        return {"WLAN": "WiFi", "LAN": "LAN"}.get(node.parent_link_type)
+
+    @property
+    def icon(self) -> str:
+        if self.native_value == "LAN":
+            return "mdi:ethernet"
+        if self.native_value == "WiFi":
+            return "mdi:wifi"
+        return "mdi:lan-disconnect"
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        node = self._node
+        if node is None:
+            return None
+        parent = next(
+            (
+                n
+                for n in self.coordinator.data.mesh_nodes_by_mac.values()
+                if n.uid == node.parent_uid
+            ),
+            None,
+        )
+        return {
+            "parent_node": parent.name if parent else None,
+            "link_state": node.parent_link_state or None,
+            "interface": node.parent_interface_name or None,
+            "max_rx_kbps": node.parent_max_rx_kbps,
+            "max_tx_kbps": node.parent_max_tx_kbps,
+        }
 
 
 # ── Client sensors – base class ───────────────────────────────────────────────

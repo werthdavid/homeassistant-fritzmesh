@@ -30,6 +30,7 @@ from homeassistant.components.lovelace import MODE_STORAGE, LovelaceData
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.event import async_call_later
 
 from .const import (
@@ -49,6 +50,7 @@ from .const import (
     DEFAULT_DEBUG_JSON_PATH,
 )
 from .coordinator import FritzMeshCoordinator
+from .tracking import async_remove_untracked, is_client_tracked
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -251,6 +253,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await coordinator.async_config_entry_first_refresh()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+    async_remove_untracked(hass, entry, coordinator)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -267,3 +270,22 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload entry when options change."""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device: DeviceEntry
+) -> bool:
+    """Allow deleting a device in the UI once it is gone from the mesh."""
+    coordinator: FritzMeshCoordinator = hass.data[DOMAIN][entry.entry_id]
+    present = {
+        mac.upper()
+        for mac in (
+            *coordinator.data.mesh_nodes_by_mac,
+            *(m for m in coordinator.data.clients_by_mac if is_client_tracked(entry, m)),
+        )
+    }
+    return not any(
+        domain == DOMAIN
+        and (identifier == entry.entry_id or identifier.upper() in present)
+        for domain, identifier in device.identifiers
+    )

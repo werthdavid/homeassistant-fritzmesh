@@ -64,6 +64,20 @@ I have no business relationship with AVM, and this software is provided for info
 
 3. Click **Submit** — HA validates the credentials and creates the integration
 
+### Choosing which devices get entities
+
+By default every device in the mesh gets three entities. In larger networks this adds up quickly, because guests and devices with changing MAC addresses create new entities each time. Under **Settings → Devices & services → FRITZ! Mesh → ⚙️** you can limit this:
+
+| Option | Default | Description |
+|---|---|---|
+| Create entities for | `All devices` | `All devices`, `Selected devices only` or `No devices` |
+| Selected devices | _(empty)_ | The devices that get entities with `Selected devices only`. They keep their entities while offline |
+| Create entities for network switches | on | Turn off if switches keep reappearing with new MAC addresses |
+
+When you save, the entities of all devices you excluded are **removed from Home Assistant**. Entity IDs of the remaining devices do not change. The card always shows every device.
+
+Devices that are no longer part of the mesh can also be deleted individually on their device page.
+
 ## Using the card
 
 - Find the ID of the topology entity of the mesh master (e.g. `sensor.fritz_box_mesh_192_168_178_1_topology`)

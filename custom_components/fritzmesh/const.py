@@ -23,6 +23,9 @@ CONF_POLL_INTERVAL = "poll_interval"  # How often (seconds) to refresh topology
 CONF_DEBUG_MODE = "debug_mode"  # How to expose raw mesh JSON for troubleshooting
 CONF_DEBUG_USE_JSON = "debug_use_json"  # Use local debug JSON file instead of TR-064
 CONF_DEBUG_JSON_PATH = "debug_json_path"  # Path to debug mesh JSON file
+CONF_CLIENT_MODE = "client_mode"          # Which clients get entities
+CONF_TRACKED_CLIENTS = "tracked_clients"  # MACs of the selected clients
+CONF_SWITCH_ENTITIES = "switch_entities"  # Whether network switches get entities
 
 # ── Defaults ────────────────────────────────────────────────────────────────
 # Sensible defaults shown in the config-flow form.  192.168.178.1 is the
@@ -36,6 +39,14 @@ DEFAULT_POLL_INTERVAL = 60      # Refresh every 60 seconds (1 minute)
 DEFAULT_DEBUG_MODE    = "off"
 DEFAULT_DEBUG_USE_JSON = False
 DEFAULT_DEBUG_JSON_PATH = ""
+
+CLIENT_MODE_ALL = "all"
+CLIENT_MODE_SELECTED = "selected"
+CLIENT_MODE_NONE = "none"
+CLIENT_MODE_CHOICES = [CLIENT_MODE_ALL, CLIENT_MODE_SELECTED, CLIENT_MODE_NONE]
+# The defaults keep the behaviour of versions before 1.1.0.
+DEFAULT_CLIENT_MODE = CLIENT_MODE_ALL
+DEFAULT_SWITCH_ENTITIES = True
 
 DEBUG_MODE_OFF = "off"
 DEBUG_MODE_LOG = "log"

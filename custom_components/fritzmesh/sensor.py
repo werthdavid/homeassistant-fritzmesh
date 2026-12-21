@@ -38,6 +38,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN, CONF_HOST
 from .coordinator import FritzMeshCoordinator
 from .fritz_mesh import ClientDevice, MeshNode
+from .tracking import is_node_tracked, tracked_clients
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,7 +86,7 @@ async def async_setup_entry(
 
         # ── Mesh node sensors ───────────────────────────────────────────────
         for mac, node in coordinator.data.mesh_nodes_by_mac.items():
-            if mac not in known_node_macs:
+            if mac not in known_node_macs and is_node_tracked(entry, node):
                 known_node_macs.add(mac)
                 # Create three count sensors for each newly-discovered mesh node.
                 new_entities.extend(
@@ -129,7 +130,7 @@ async def async_setup_entry(
                 )
 
         # ── Client sensors ──────────────────────────────────────────────────
-        for mac, (client, _) in coordinator.data.clients_by_mac.items():
+        for mac, client in tracked_clients(hass, entry, coordinator).items():
             if mac not in known_client_macs:
                 known_client_macs.add(mac)
                 new_entities.extend(
@@ -145,7 +146,7 @@ async def async_setup_entry(
             async_add_entities(new_entities)
 
     # Subscribe the callback so it runs after every coordinator refresh.
-    coordinator.async_add_listener(_async_add_new_entities)
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_new_entities))
 
     # Call once immediately to create entities from the data already fetched
     # during async_config_entry_first_refresh().

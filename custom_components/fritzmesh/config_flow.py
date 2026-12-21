@@ -25,6 +25,11 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
 from .const import (
     DOMAIN,
@@ -37,6 +42,11 @@ from .const import (
     CONF_DEBUG_MODE,
     CONF_DEBUG_USE_JSON,
     CONF_DEBUG_JSON_PATH,
+    CONF_CLIENT_MODE,
+    CONF_TRACKED_CLIENTS,
+    CONF_SWITCH_ENTITIES,
+    CLIENT_MODE_CHOICES,
+    CLIENT_MODE_SELECTED,
     DEFAULT_HOST,
     DEFAULT_PORT,
     DEFAULT_USE_TLS,
@@ -44,9 +54,12 @@ from .const import (
     DEFAULT_DEBUG_MODE,
     DEFAULT_DEBUG_USE_JSON,
     DEFAULT_DEBUG_JSON_PATH,
+    DEFAULT_CLIENT_MODE,
+    DEFAULT_SWITCH_ENTITIES,
     DEBUG_MODE_CHOICES,
 )
 from .fritz_mesh import FritzMeshFetcher, load_mesh_topology_from_json_file
+from .tracking import client_choices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,7 +87,9 @@ STEP_USER_SCHEMA = vol.Schema(
     }
 )
 
-def _build_options_schema(config_entry: config_entries.ConfigEntry) -> vol.Schema:
+def _build_options_schema(
+    hass: HomeAssistant, config_entry: config_entries.ConfigEntry
+) -> vol.Schema:
     """Build options schema with fallbacks to existing entry data."""
     current_poll = config_entry.options.get(
         CONF_POLL_INTERVAL,
@@ -92,8 +107,35 @@ def _build_options_schema(config_entry: config_entries.ConfigEntry) -> vol.Schem
         CONF_DEBUG_JSON_PATH,
         config_entry.data.get(CONF_DEBUG_JSON_PATH, DEFAULT_DEBUG_JSON_PATH),
     )
+    coordinator = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
     return vol.Schema(
         {
+            vol.Required(
+                CONF_CLIENT_MODE,
+                default=config_entry.options.get(CONF_CLIENT_MODE, DEFAULT_CLIENT_MODE),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=CLIENT_MODE_CHOICES,
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=CONF_CLIENT_MODE,
+                )
+            ),
+            vol.Optional(
+                CONF_TRACKED_CLIENTS,
+                default=config_entry.options.get(CONF_TRACKED_CLIENTS, []),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=client_choices(hass, config_entry, coordinator),
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(
+                CONF_SWITCH_ENTITIES,
+                default=config_entry.options.get(
+                    CONF_SWITCH_ENTITIES, DEFAULT_SWITCH_ENTITIES
+                ),
+            ): bool,
             vol.Required(CONF_POLL_INTERVAL, default=current_poll): int,
             vol.Required(CONF_DEBUG_MODE, default=current_debug): vol.In(DEBUG_MODE_CHOICES),
             vol.Required(CONF_DEBUG_USE_JSON, default=current_debug_use_json): bool,
@@ -232,6 +274,12 @@ class FritzMeshOptionsFlow(config_entries.OptionsFlow):
         """Manage options."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            if user_input[CONF_CLIENT_MODE] == CLIENT_MODE_SELECTED and not user_input.get(
+                CONF_TRACKED_CLIENTS
+            ):
+                # Saving this would silently remove the entities of all clients.
+                errors[CONF_TRACKED_CLIENTS] = "no_clients_selected"
+
             if user_input.get(CONF_DEBUG_USE_JSON, False):
                 debug_json_path = str(user_input.get(CONF_DEBUG_JSON_PATH, "")).strip()
                 if not debug_json_path:
@@ -250,8 +298,11 @@ class FritzMeshOptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
 
+        schema = _build_options_schema(self.hass, self._config_entry)
+        if user_input is not None:
+            schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=_build_options_schema(self._config_entry),
+            data_schema=schema,
             errors=errors,
         )

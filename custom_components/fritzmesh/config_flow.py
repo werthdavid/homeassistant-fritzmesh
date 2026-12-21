@@ -29,6 +29,9 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .const import (
@@ -78,7 +81,12 @@ STEP_USER_SCHEMA = vol.Schema(
         # Credentials are optional because some FRITZ!Box units ship without a
         # password on the local network.
         vol.Optional(CONF_USERNAME, default=""): str,
-        vol.Optional(CONF_PASSWORD, default=""): str,
+        # Explicit password selector so the value is always masked in the UI.
+        vol.Optional(CONF_PASSWORD, default=""): TextSelector(
+            TextSelectorConfig(
+                type=TextSelectorType.PASSWORD, autocomplete="current-password"
+            )
+        ),
         vol.Required(CONF_USE_TLS, default=DEFAULT_USE_TLS): bool,
         vol.Required(CONF_POLL_INTERVAL, default=DEFAULT_POLL_INTERVAL): int,
         vol.Required(CONF_DEBUG_MODE, default=DEFAULT_DEBUG_MODE): vol.In(DEBUG_MODE_CHOICES),

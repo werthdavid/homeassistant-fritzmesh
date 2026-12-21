@@ -1,4 +1,4 @@
-"""Binary sensor platform for Fritz!Box Mesh (per-client connectivity).
+"""Binary sensor platform for FRITZ!Box Mesh (per-client connectivity).
 
 Entities created
 ────────────────
@@ -41,6 +41,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import FritzMeshCoordinator
 from .fritz_mesh import ClientDevice
+from .tracking import tracked_clients
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up Fritz!Box Mesh binary sensor entities for a given config entry.
+    """Set up FRITZ!Box Mesh binary sensor entities for a given config entry.
 
     Registers a coordinator listener that creates a ClientConnectivitySensor for
     every client MAC that hasn't been seen before.  The listener is also called
@@ -78,9 +79,7 @@ async def async_setup_entry(
         """
         new_entities: list[BinarySensorEntity] = []
 
-        for mac, (client, _) in coordinator.data.clients_by_mac.items():
-            # The second element of the tuple is the parent MeshNode (or None);
-            # we don't need it here – only the ClientDevice matters.
+        for mac, client in tracked_clients(hass, entry, coordinator).items():
             if mac not in known_client_macs:
                 known_client_macs.add(mac)
                 new_entities.append(
@@ -91,7 +90,7 @@ async def async_setup_entry(
             async_add_entities(new_entities)
 
     # Subscribe so the callback fires after every coordinator update.
-    coordinator.async_add_listener(_async_add_new_entities)
+    entry.async_on_unload(coordinator.async_add_listener(_async_add_new_entities))
 
     # Process devices that were already fetched during initial setup.
     _async_add_new_entities()
@@ -157,7 +156,7 @@ class ClientConnectivitySensor(
         Returns:
             True  if connection_state == "CONNECTED".
             False if the client is not in the latest topology data (e.g. it was
-                  removed from the Fritz!Box host list) or has any other state
+                  removed from the FRITZ!Box host list) or has any other state
                   ("DISCONNECTED", "unknown", etc.).
         """
         entry = self.coordinator.data.clients_by_mac.get(self._client_mac)

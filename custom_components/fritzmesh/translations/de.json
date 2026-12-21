@@ -33,11 +33,32 @@
         "title": "FRITZ! Mesh Optionen",
         "description": "Abfrage und Debug-Ausgabe anpassen.",
         "data": {
+          "client_mode": "Entitäten anlegen für",
+          "tracked_clients": "Ausgewählte Geräte",
+          "switch_entities": "Entitäten für Netzwerk-Switches anlegen",
           "poll_interval": "Abfrageintervall (Sekunden)",
           "debug_mode": "Debug-Roh-JSON-Ausgabe",
           "debug_use_json": "Debug-JSON als Topologiequelle verwenden",
           "debug_json_path": "Debug-JSON-Dateipfad"
+        },
+        "data_description": {
+          "client_mode": "Beim Speichern werden die Entitäten aller anderen Geräte aus Home Assistant entfernt. Die Karte zeigt weiterhin alle Geräte.",
+          "tracked_clients": "Gilt nur bei „Nur ausgewählte Geräte“.",
+          "switch_entities": "Ausschalten, wenn Switches immer wieder mit neuen MAC-Adressen auftauchen."
         }
+      }
+    },
+    "error": {
+      "invalid_debug_json": "Debug-JSON ist ungültig oder der Dateipfad ist nicht lesbar.",
+      "no_clients_selected": "Wählen Sie mindestens ein Gerät aus oder nehmen Sie „Keine Geräte“."
+    }
+  },
+  "selector": {
+    "client_mode": {
+      "options": {
+        "all": "Alle Geräte",
+        "selected": "Nur ausgewählte Geräte",
+        "none": "Keine Geräte"
       }
     }
   }

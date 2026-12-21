@@ -1,11 +1,11 @@
 /**
- * Fritz!Box Mesh Topology Card  –  v1.1.0
+ * FRITZ!Box Mesh Topology Card  –  v1.1.0
  *
- * A custom Lovelace card that visualises the Fritz!Box mesh network as a
+ * A custom Lovelace card that visualises the FRITZ!Box mesh network as a
  * hierarchical tree diagram:
  *
  *   ┌──────────┐        Clients
- *   │ Fritz!Box│ ────── ≡ Laptop (WiFi 5 GHz → 867 Mbit/s)
+ *   │ FRITZ!Box│ ────── ≡ Laptop (WiFi 5 GHz → 867 Mbit/s)
  *   │  7590 AX │ ────── ≡ Desktop (LAN → 1 Gbit/s)
  *   └──────────┘
  *        │
@@ -22,7 +22,7 @@
  * Card YAML configuration:
  *   type: custom:fritzmesh-card
  *   entity: sensor.fritzmesh_topology   # required – the FritzMeshTopologySensor
- *   title: Fritz!Box Mesh               # optional; omit to use default title,
+ *   title: FRITZ!Box Mesh               # optional; omit to use default title,
  *                                       # set to "" to hide the header entirely
  *   hide_offline_nodes: true            # optional; hide repeaters with
  *                                       # disconnected uplinks
@@ -61,7 +61,7 @@ console.info("[fritzmesh-card] script executing, version", CARD_VERSION,
 // directly into innerHTML without escaping.
 
 const ICON = {
-  // Router icon – used for the master Fritz!Box panel on the left.
+  // Router icon – used for the master FRITZ!Box panel on the left.
   router: `<svg viewBox="0 0 24 24" fill="currentColor">
     <path d="M20.2 5.9l.8-.8C19.6 3.7 17.9 3 16 3s-3.6.7-4.8 1.8l.8.8C13 4.6
     14.4 4 16 4s3 .6 4.2 1.9zM19.4 6.7c-.9-.9-2.1-1.4-3.4-1.4s-2.5.5-3.4
@@ -171,7 +171,7 @@ function cfgBool(value, fallback) {
 /**
  * Format a speed value from kbit/s to a human-readable string.
  *
- * The Fritz!Box reports all speeds in kbit/s.  This function converts them to
+ * The FRITZ!Box reports all speeds in kbit/s.  This function converts them to
  * the most appropriate unit:
  *   ≥ 1 000 000 kbit/s → Gbit/s  (e.g. 2 500 000 → "2.5 Gbit/s")
  *   ≥ 1 000 kbit/s     → Mbit/s  (e.g.   867 000 → "867 Mbit/s")
@@ -188,9 +188,9 @@ function fmtSpeed(kbps) {
 }
 
 /**
- * Extract the WiFi frequency band from a Fritz!Box interface name string.
+ * Extract the WiFi frequency band from a FRITZ!Box interface name string.
  *
- * Fritz!Box encodes band and radio information in the interface name field,
+ * FRITZ!Box encodes band and radio information in the interface name field,
  * for example:
  *   "AP:5G:0"   → 5 GHz WiFi
  *   "AP:2G:0"   → 2.4 GHz WiFi
@@ -225,7 +225,7 @@ function getBand(ifaceName) {
  *
  * @param {Object} c - Client object from the topology attributes.
  * @param {string} c.connection_type  - "WLAN" or "LAN".
- * @param {string} c.interface_name   - Fritz!Box interface name (for band detection).
+ * @param {string} c.interface_name   - FRITZ!Box interface name (for band detection).
  * @param {number} c.cur_rx_kbps      - Current receive throughput in kbit/s.
  * @param {number} c.max_rx_kbps      - Maximum (negotiated) receive speed in kbit/s.
  * @returns {string} Connection label suitable for display in the card.
@@ -445,7 +445,7 @@ class FritzMeshCard extends HTMLElement {
       this._render(state);
     } catch (e) {
       console.error("fritzmesh-card render error:", e);
-      this._setHTML("Fritz!Box Mesh Topology", `
+      this._setHTML("FRITZ!Box Mesh Topology", `
         <div class="msg warn">
           ${ICON.unknown}
           <span>Render error: <code>${esc(String(e))}</code></span>
@@ -505,7 +505,7 @@ class FritzMeshCard extends HTMLElement {
     // to _setHTML which renders no header element for falsy values).
     const title = this._config.title !== undefined
       ? this._config.title
-      : "Fritz!Box Mesh Topology";
+      : "FRITZ!Box Mesh Topology";
 
     // Handle missing or unavailable entity state.
     if (!state || state.state === "unavailable") {
@@ -521,7 +521,7 @@ class FritzMeshCard extends HTMLElement {
     const attrs      = state.attributes ?? {};
     const nodes      = attrs.mesh_nodes ?? [];         // array of mesh node objects
     const unassigned = attrs.unassigned_clients ?? []; // clients with no known parent node
-    const host       = attrs.host ?? "";               // Fritz!Box IP for display
+    const host       = attrs.host ?? "";               // FRITZ!Box IP for display
 
     // Show a placeholder while waiting for the first coordinator update.
     if (!nodes.length) {
@@ -557,13 +557,13 @@ class FritzMeshCard extends HTMLElement {
   // ── Left panel ─────────────────────────────────────────────────────────────
 
   /**
-   * Render the left-hand master Fritz!Box panel.
+   * Render the left-hand master FRITZ!Box panel.
    *
    * This panel is sticky-positioned so it stays visible while the user scrolls
    * through a long list of slaves and clients on the right.
    *
    * @param {Object} node - The master MeshNode object from topology attributes.
-   * @param {string} host - Fritz!Box IP/hostname from the topology attributes.
+   * @param {string} host - FRITZ!Box IP/hostname from the topology attributes.
    * @returns {string} HTML string for the master panel div.
    */
   _masterPanel(node, host) {
@@ -574,7 +574,7 @@ class FritzMeshCard extends HTMLElement {
     return `
       <div class="master-panel">
         <div class="mp-icon">${ICON.router}</div>
-        <div class="mp-name">${esc(node?.name ?? "Fritz!Box")}</div>
+        <div class="mp-name">${esc(node?.name ?? "FRITZ!Box")}</div>
         ${showModel && node?.model ? `<div class="mp-model">${esc(node.model)}</div>` : ""}
         ${showNodeIp && host ? `<div class="mp-ip">${esc(host)}</div>` : ""}
         ${showFirmware && node?.firmware ? `<div class="mp-fw">FW ${esc(node.firmware)}</div>` : ""}
@@ -769,7 +769,7 @@ class FritzMeshCard extends HTMLElement {
   /**
    * Render a section for clients that couldn't be assigned to any mesh node.
    *
-   * Unassigned clients are rare in practice but can occur when the Fritz!Box
+   * Unassigned clients are rare in practice but can occur when the FRITZ!Box
    * reports a device in its host table but not in the mesh link graph (e.g.
    * a device that was recently connected and is being tracked by the router
    * but whose link entry has already expired).
@@ -1321,7 +1321,7 @@ class FritzMeshCardEditor extends HTMLElement {
           <input
             id="title-input"
             type="text"
-            placeholder="Fritz!Box Mesh Topology"
+            placeholder="FRITZ!Box Mesh Topology"
             value="${esc(currentTitle)}"
           />
           <div class="hint">Leave empty to use default title.</div>
@@ -1736,7 +1736,7 @@ ha-card {
   min-height: 0;
 }
 
-/* ── LEFT: master Fritz!Box panel ── */
+/* ── LEFT: master FRITZ!Box panel ── */
 .master-panel {
   flex-shrink: 0;    /* never shrink; keep a fixed width */
   width: 152px;
@@ -2114,7 +2114,7 @@ if (!customElements.get("fritzmesh-card")) {
 window.customCards ??= [];
 window.customCards.push({
   type:        "fritzmesh-card",
-  name:        "Fritz!Box Mesh Topology",
+  name:        "FRITZ!Box Mesh Topology",
   description: "Visualises which devices are connected to which mesh node.",
   preview:     false,  // set true to show a live preview in the card picker
 });

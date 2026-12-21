@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "Fritz!Box Mesh Setup",
-        "description": "Enter your Fritz!Box connection details.",
+        "title": "FRITZ!Box Mesh Setup",
+        "description": "Enter your FRITZ!Box connection details.",
         "data": {
           "host": "Host",
           "port": "Port",
@@ -18,26 +18,47 @@
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to Fritz!Box. Check host, port and TLS setting.",
+      "cannot_connect": "Failed to connect to FRITZ!Box. Check host, port and TLS setting.",
       "invalid_auth": "Invalid username or password.",
       "invalid_debug_json": "Debug JSON is invalid or file path is not readable.",
       "unknown": "Unexpected error — check the Home Assistant logs."
     },
     "abort": {
-      "already_configured": "This Fritz!Box is already configured."
+      "already_configured": "This FRITZ!Box is already configured."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Fritz!Box Mesh Options",
+        "title": "FRITZ!Box Mesh Options",
         "description": "Adjust polling and debug output.",
         "data": {
+          "client_mode": "Create entities for",
+          "tracked_clients": "Selected devices",
+          "switch_entities": "Create entities for network switches",
           "poll_interval": "Poll interval (seconds)",
           "debug_mode": "Debug raw JSON output",
           "debug_use_json": "Use debug JSON as topology source",
           "debug_json_path": "Debug JSON file path"
+        },
+        "data_description": {
+          "client_mode": "Entities of all other devices are removed from Home Assistant when you save. The card keeps showing every device.",
+          "tracked_clients": "Only used with \"Selected devices only\".",
+          "switch_entities": "Turn this off if switches keep reappearing with new MAC addresses."
         }
+      }
+    },
+    "error": {
+      "invalid_debug_json": "Debug JSON is invalid or file path is not readable.",
+      "no_clients_selected": "Select at least one device, or choose \"No devices\"."
+    }
+  },
+  "selector": {
+    "client_mode": {
+      "options": {
+        "all": "All devices",
+        "selected": "Selected devices only",
+        "none": "No devices"
       }
     }
   }

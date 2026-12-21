@@ -1,8 +1,8 @@
-"""Config flow for Fritz!Box Mesh integration.
+"""Config flow for FRITZ!Box Mesh integration.
 
 Home Assistant uses "config flows" to drive the UI wizard that appears when
 a user clicks "Add Integration".  This module defines the single-step form
-that collects Fritz!Box connection details, validates them by attempting a
+that collects FRITZ!Box connection details, validates them by attempting a
 real connection, and stores the result as a ConfigEntry.
 
 Flow steps
@@ -25,6 +25,11 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
 from .const import (
     DOMAIN,
@@ -37,6 +42,11 @@ from .const import (
     CONF_DEBUG_MODE,
     CONF_DEBUG_USE_JSON,
     CONF_DEBUG_JSON_PATH,
+    CONF_CLIENT_MODE,
+    CONF_TRACKED_CLIENTS,
+    CONF_SWITCH_ENTITIES,
+    CLIENT_MODE_CHOICES,
+    CLIENT_MODE_SELECTED,
     DEFAULT_HOST,
     DEFAULT_PORT,
     DEFAULT_USE_TLS,
@@ -44,9 +54,12 @@ from .const import (
     DEFAULT_DEBUG_MODE,
     DEFAULT_DEBUG_USE_JSON,
     DEFAULT_DEBUG_JSON_PATH,
+    DEFAULT_CLIENT_MODE,
+    DEFAULT_SWITCH_ENTITIES,
     DEBUG_MODE_CHOICES,
 )
 from .fritz_mesh import FritzMeshFetcher, load_mesh_topology_from_json_file
+from .tracking import client_choices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -57,12 +70,12 @@ _LOGGER = logging.getLogger(__name__)
 #
 # vol.Required  → the field is mandatory; the form won't submit without it.
 # vol.Optional  → the field may be left blank (empty string is fine for creds
-#                 when the Fritz!Box has no password set).
+#                 when the FRITZ!Box has no password set).
 STEP_USER_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_HOST, default=DEFAULT_HOST): str,
         vol.Required(CONF_PORT, default=DEFAULT_PORT): int,
-        # Credentials are optional because some Fritz!Box units ship without a
+        # Credentials are optional because some FRITZ!Box units ship without a
         # password on the local network.
         vol.Optional(CONF_USERNAME, default=""): str,
         vol.Optional(CONF_PASSWORD, default=""): str,
@@ -74,7 +87,9 @@ STEP_USER_SCHEMA = vol.Schema(
     }
 )
 
-def _build_options_schema(config_entry: config_entries.ConfigEntry) -> vol.Schema:
+def _build_options_schema(
+    hass: HomeAssistant, config_entry: config_entries.ConfigEntry
+) -> vol.Schema:
     """Build options schema with fallbacks to existing entry data."""
     current_poll = config_entry.options.get(
         CONF_POLL_INTERVAL,
@@ -92,8 +107,35 @@ def _build_options_schema(config_entry: config_entries.ConfigEntry) -> vol.Schem
         CONF_DEBUG_JSON_PATH,
         config_entry.data.get(CONF_DEBUG_JSON_PATH, DEFAULT_DEBUG_JSON_PATH),
     )
+    coordinator = hass.data.get(DOMAIN, {}).get(config_entry.entry_id)
     return vol.Schema(
         {
+            vol.Required(
+                CONF_CLIENT_MODE,
+                default=config_entry.options.get(CONF_CLIENT_MODE, DEFAULT_CLIENT_MODE),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=CLIENT_MODE_CHOICES,
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=CONF_CLIENT_MODE,
+                )
+            ),
+            vol.Optional(
+                CONF_TRACKED_CLIENTS,
+                default=config_entry.options.get(CONF_TRACKED_CLIENTS, []),
+            ): SelectSelector(
+                SelectSelectorConfig(
+                    options=client_choices(hass, config_entry, coordinator),
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(
+                CONF_SWITCH_ENTITIES,
+                default=config_entry.options.get(
+                    CONF_SWITCH_ENTITIES, DEFAULT_SWITCH_ENTITIES
+                ),
+            ): bool,
             vol.Required(CONF_POLL_INTERVAL, default=current_poll): int,
             vol.Required(CONF_DEBUG_MODE, default=current_debug): vol.In(DEBUG_MODE_CHOICES),
             vol.Required(CONF_DEBUG_USE_JSON, default=current_debug_use_json): bool,
@@ -103,7 +145,7 @@ def _build_options_schema(config_entry: config_entries.ConfigEntry) -> vol.Schem
 
 
 async def _validate_input(hass: HomeAssistant, data: dict) -> None:
-    """Validate credentials by attempting a real connection to the Fritz!Box.
+    """Validate credentials by attempting a real connection to the FRITZ!Box.
 
     Constructs a FritzMeshFetcher with the user-supplied values and calls
     fetch() in an executor thread (because fritzconnection is synchronous).
@@ -142,7 +184,7 @@ async def _validate_input(hass: HomeAssistant, data: dict) -> None:
 
 
 class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a UI config flow for Fritz!Box Mesh.
+    """Handle a UI config flow for FRITZ!Box Mesh.
 
     HA discovers this class via the `domain=DOMAIN` class argument and
     routes the "Add Integration" wizard to it.
@@ -182,7 +224,7 @@ class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            # Use the hostname as a unique ID so that the same Fritz!Box
+            # Use the hostname as a unique ID so that the same FRITZ!Box
             # cannot be added twice.  async_abort() is called automatically
             # if the ID is already registered.
             await self.async_set_unique_id(user_input[CONF_HOST])
@@ -222,7 +264,7 @@ class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class FritzMeshOptionsFlow(config_entries.OptionsFlow):
-    """Handle options for an existing Fritz!Box Mesh config entry."""
+    """Handle options for an existing FRITZ!Box Mesh config entry."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         """Initialise options flow."""
@@ -232,6 +274,12 @@ class FritzMeshOptionsFlow(config_entries.OptionsFlow):
         """Manage options."""
         errors: dict[str, str] = {}
         if user_input is not None:
+            if user_input[CONF_CLIENT_MODE] == CLIENT_MODE_SELECTED and not user_input.get(
+                CONF_TRACKED_CLIENTS
+            ):
+                # Saving this would silently remove the entities of all clients.
+                errors[CONF_TRACKED_CLIENTS] = "no_clients_selected"
+
             if user_input.get(CONF_DEBUG_USE_JSON, False):
                 debug_json_path = str(user_input.get(CONF_DEBUG_JSON_PATH, "")).strip()
                 if not debug_json_path:
@@ -250,8 +298,11 @@ class FritzMeshOptionsFlow(config_entries.OptionsFlow):
             if not errors:
                 return self.async_create_entry(title="", data=user_input)
 
+        schema = _build_options_schema(self.hass, self._config_entry)
+        if user_input is not None:
+            schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(
             step_id="init",
-            data_schema=_build_options_schema(self._config_entry),
+            data_schema=schema,
             errors=errors,
         )

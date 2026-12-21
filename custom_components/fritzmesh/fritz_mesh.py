@@ -484,13 +484,6 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                     linked_mesh_candidates.append(
                         (other_uid, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx)
                     )
-
-                    # If a slave node is physically connected to a switch, model
-                    # the switch as its parent in the rendered tree.
-                    if other_entry["is_meshed"] and other_entry["mesh_role"] == "slave":
-                        mesh_node_parent[other_uid] = (
-                            switch_uid, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx
-                        )
                     continue
 
                 # Attach any non-mesh/non-switch endpoint as client of the switch.
@@ -511,18 +504,42 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                     )
 
         # Parent the switch itself to the most plausible upstream node.
-        # Preference: master mesh node, then any other mesh node, then existing.
+        # Preference: the master, then a mesh node that already hangs off a node
+        # outside this switch (it sits between the switch and the master, e.g.
+        # Master → Repeater 1 → Switch → Repeater 2), then any other mesh node.
         if switch_uid not in mesh_node_parent and linked_mesh_candidates:
-            preferred = next(
-                (c for c in linked_mesh_candidates if all_nodes_by_uid[c[0]].get("mesh_role") == "master"),
-                None,
-            )
-            if preferred is None:
-                preferred = next(
-                    (c for c in linked_mesh_candidates if all_nodes_by_uid[c[0]].get("is_meshed")),
-                    linked_mesh_candidates[0],
+            candidate_uids = {c[0] for c in linked_mesh_candidates}
+
+            def _has_outside_parent(candidate: tuple) -> bool:
+                parent = mesh_node_parent.get(candidate[0])
+                return (
+                    parent is not None
+                    and parent[0] != switch_uid
+                    and parent[0] not in candidate_uids
                 )
+
+            meshed = [c for c in linked_mesh_candidates if all_nodes_by_uid[c[0]].get("is_meshed")]
+            preferred = (
+                next((c for c in meshed if all_nodes_by_uid[c[0]].get("mesh_role") == "master"), None)
+                or next((c for c in meshed if _has_outside_parent(c)), None)
+                or next(iter(meshed), None)
+                or linked_mesh_candidates[0]
+            )
             mesh_node_parent[switch_uid] = preferred
+
+        # Slaves that are physically connected to the switch hang below it in
+        # the rendered tree.  The node chosen as the switch's own parent is left
+        # alone: making the switch its parent as well would detach both from
+        # the master and hide them (and everything below) from the card.
+        upstream_uid = mesh_node_parent[switch_uid][0] if switch_uid in mesh_node_parent else None
+        for other_uid, *link in linked_mesh_candidates:
+            other_entry = all_nodes_by_uid[other_uid]
+            if (
+                other_uid != upstream_uid
+                and other_entry["is_meshed"]
+                and other_entry["mesh_role"] == "slave"
+            ):
+                mesh_node_parent[other_uid] = (switch_uid, *link)
 
     # Remove switches from mesh client lists; switches are rendered as nodes.
     for node_uid, clients in mesh_node_clients.items():

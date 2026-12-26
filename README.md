@@ -16,9 +16,9 @@ I have no business relationship with AVM, and this software is provided for info
 - **Native HA entities** — sensors and binary sensors appear directly in HA, no YAML, no MQTT
 - **Per mesh node** — Connected/WiFi/LAN count sensors plus current RX/TX rate sensors and an Uplink sensor (LAN/WiFi) for repeaters
 - **Per client device** — connectivity binary sensor, Mesh Node sensor, Connection type sensor
-- **Custom Lovelace card with visual editor** — configure sorting, click behavior target, transfer metric mode, colors, and font scaling in UI
+- **Custom dashboard card with visual editor** — configure sorting, click behavior target, transfer metric mode, colors, and font scaling in UI
 - **Dynamic discovery** — new devices appearing on the network are added without restarting HA
-- **Config flow UI** — set up via Settings → Integrations, no files to edit
+- **Config flow UI** — set up via Settings → Devices & services, no files to edit
 - **Auto-refresh** — polls the FRITZ!Box every N seconds (configurable, default 60 s)
 
 ## Prerequisites
@@ -30,26 +30,36 @@ I have no business relationship with AVM, and this software is provided for info
 
 ## Installation
 
-### Via HACS (recommended)
+### Via Marketplace (recommended, Home Assistant 2026.11 or newer)
 
-1. Open HACS → **Integrations** → ⋮ → **Custom repositories**
+Since Home Assistant 2026.11 the built-in Marketplace replaces HACS.
+
+1. Open **Settings → Marketplace** (administrators only)
+2. Click **Add from link** in the top right corner
+3. Enter `https://github.com/werthdavid/homeassistant-fritzmesh` and click **Add**
+4. Install **FRITZ! Mesh**
+5. Restart Home Assistant if it asks you to (always required after an update)
+
+### Via HACS (Home Assistant older than 2026.11)
+
+1. Open HACS → ⋮ → **Custom repositories**
 2. Add `https://github.com/werthdavid/homeassistant-fritzmesh` as type **Integration**
 3. Install **FRITZ! Mesh**
 4. Restart Home Assistant
 
 ### Manual
 
-1. Copy `custom_components/FRITZmesh/` into your HA `config/custom_components/` directory:
+1. Copy `custom_components/fritzmesh/` into your HA `config/custom_components/` directory:
    ```
    config/
    └── custom_components/
-       └── FRITZmesh/       ← copy this whole folder
+       └── fritzmesh/       ← copy this whole folder
    ```
 2. Restart Home Assistant
 
 ## Setup
 
-1. **Settings → Integrations → Add integration → search "FRITZ Mesh"**
+1. **Settings → Devices & services → Add integration → search "FRITZ Mesh"**
 2. Fill in the form:
 
    | Field | Default | Description |
@@ -81,7 +91,7 @@ Devices that are no longer part of the mesh can also be deleted individually on 
 ## Using the card
 
 - Find the ID of the topology entity of the mesh master (e.g. `sensor.fritz_box_mesh_192_168_178_1_topology`)
-- Create a card in the **Lovelace UI** with the following YAML:
+- Edit a **dashboard**, add a card and choose **Manual** (or search for "FRITZ!Box Mesh Topology"), then use the following YAML:
 ```yaml
 type: custom:fritzmesh-card
 entity: sensor.fritz_box_mesh_192_168_178_1_topology
@@ -89,7 +99,7 @@ entity: sensor.fritz_box_mesh_192_168_178_1_topology
 
 ### Visual editor options
 
-The card supports full UI configuration in Lovelace Visual Editor:
+The card supports full UI configuration in the visual card editor:
 
 | Option | Values | Description |
 |---|---|---|

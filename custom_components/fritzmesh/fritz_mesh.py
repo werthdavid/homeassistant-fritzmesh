@@ -108,6 +108,7 @@ class ClientDevice:
     max_rx_kbps: int = 0
     max_tx_kbps: int = 0
     interface_name: str = ""    # e.g. "AP:5G:0" → 5 GHz WiFi, "LAN:1" → first LAN port
+    signal_strength: Optional[int] = None  # WiFi RSSI in dBm, when reported
 
 
 @dataclass
@@ -368,6 +369,20 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                 cur_tx = link.get("cur_data_rate_tx", 0)
                 max_rx = link.get("max_data_rate_rx", 0)
                 max_tx = link.get("max_data_rate_tx", 0)
+                signal_strength = next(
+                    (
+                        value
+                        for key in (
+                            "signal_strength",
+                            "signal_strength_dbm",
+                            "rssi",
+                            "rssi_dbm",
+                            "signal_dbm",
+                        )
+                        if isinstance((value := link.get(key)), (int, float))
+                    ),
+                    None,
+                )
 
                 # Process each link only once, from node_1's perspective.
                 # Since both endpoints' raw JSON usually contains the same link,
@@ -400,6 +415,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         max_rx_kbps=max_rx,
                         max_tx_kbps=max_tx,
                         interface_name=iface_name,     # band info encoded here
+                        signal_strength=int(signal_strength) if signal_strength is not None else None,
                     )
                     if n1 in mesh_node_clients:
                         mesh_node_clients[n1].append(client)
@@ -660,6 +676,22 @@ def enrich_with_host_info(topology: MeshTopology, hosts_info: list[dict]) -> Non
         if host:
             # Always overwrite IP since the topology JSON rarely includes it.
             client.ip = host.get("ip")
+            signal_strength = next(
+                (
+                    value
+                    for key in (
+                        "signal_strength",
+                        "signal_strength_dbm",
+                        "rssi",
+                        "rssi_dbm",
+                        "signal_dbm",
+                    )
+                    if isinstance((value := host.get(key)), (int, float))
+                ),
+                None,
+            )
+            if signal_strength is not None:
+                client.signal_strength = int(signal_strength)
 
             # Prefer the hostname from the hosts list when our current name
             # looks like a raw UID (very long) or is missing entirely.

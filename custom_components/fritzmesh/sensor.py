@@ -142,6 +142,8 @@ async def async_setup_entry(
                         ClientMeshNodeSensor(coordinator, entry, client),
                         # What medium is it using – WiFi or LAN?
                         ClientConnectionSensor(coordinator, entry, client),
+                        # WiFi signal strength in dBm, for WiFi clients.
+                        ClientSignalStrengthSensor(coordinator, entry, client),
                     ]
                 )
 
@@ -475,6 +477,34 @@ class ClientConnectionSensor(_ClientSensorBase):
         return client.connection_type or None
 
 
+class ClientSignalStrengthSensor(_ClientSensorBase):
+    """Reports the client WiFi signal strength in dBm."""
+
+    def __init__(
+        self,
+        coordinator: FritzMeshCoordinator,
+        entry: ConfigEntry,
+        client: ClientDevice,
+    ) -> None:
+        super().__init__(
+            coordinator, entry, client,
+            sensor_key="signal_strength",
+            sensor_name="Signal Strength",
+            icon="mdi:wifi-strength-2",
+        )
+        self._attr_native_unit_of_measurement = "dBm"
+        self._attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+        self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self) -> int | None:
+        entry = self.coordinator.data.clients_by_mac.get(self._client_mac)
+        if entry is None:
+            return None
+        client, _ = entry
+        return client.signal_strength
+
+
 # ── Topology sensor ───────────────────────────────────────────────────────────
 
 class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity):
@@ -584,6 +614,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                     "cur_tx_kbps":      c.cur_tx_kbps,       # current transmit speed
                     "max_rx_kbps":      c.max_rx_kbps,       # max (negotiated) receive speed
                     "max_tx_kbps":      c.max_tx_kbps,       # max (negotiated) transmit speed
+                    "signal_strength":  c.signal_strength,   # WiFi RSSI in dBm
                     "ha_entity_id":               mesh_node_entity_ids.get(c.mac.upper()),
                     "ha_entity_mesh_node_id":     mesh_node_entity_ids.get(c.mac.upper()),
                     "ha_entity_connected_id":     connected_entity_ids.get(c.mac.upper()),
@@ -628,6 +659,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                 "cur_tx_kbps":      client.cur_tx_kbps,
                 "max_rx_kbps":      client.max_rx_kbps,
                 "max_tx_kbps":      client.max_tx_kbps,
+                "signal_strength":  client.signal_strength,
                 "ha_entity_id":               mesh_node_entity_ids.get(client.mac.upper()),
                 "ha_entity_mesh_node_id":     mesh_node_entity_ids.get(client.mac.upper()),
                 "ha_entity_connected_id":     connected_entity_ids.get(client.mac.upper()),

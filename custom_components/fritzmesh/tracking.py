@@ -32,7 +32,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # Suffixes of the unique IDs ("{entry_id}_{mac}_{suffix}") built in sensor.py
 # and binary_sensor.py.
-_CLIENT_SUFFIXES = ("mesh_node", "connection", "connected")
+_CLIENT_SUFFIXES = ("mesh_node", "connection", "connected", "signal_strength")
 _NODE_SUFFIXES = (
     "connected_devices",
     "wifi_devices",

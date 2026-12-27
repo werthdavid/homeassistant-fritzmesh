@@ -33,6 +33,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, CONF_HOST
@@ -208,6 +209,7 @@ class MeshNodeCountSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity)
         # All three count sensors will appear under the same device card.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, node.mac)},
+            connections={(dr.CONNECTION_NETWORK_MAC, node.mac.lower())} if node.mac else set(),
             name=node.name,
             model=node.model,
             manufacturer=node.vendor,
@@ -266,6 +268,7 @@ class MeshNodeRateSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity):
         self._attr_unique_id = f"{entry.entry_id}_{node.mac}_{sensor_key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, node.mac)},
+            connections={(dr.CONNECTION_NETWORK_MAC, node.mac.lower())} if node.mac else set(),
             name=node.name,
             model=node.model,
             manufacturer=node.vendor,
@@ -304,6 +307,7 @@ class MeshNodeUplinkSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity
         self._attr_unique_id = f"{entry.entry_id}_{node.mac}_uplink"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, node.mac)},
+            connections={(dr.CONNECTION_NETWORK_MAC, node.mac.lower())} if node.mac else set(),
             name=node.name,
             model=node.model,
             manufacturer=node.vendor,
@@ -398,6 +402,7 @@ class _ClientSensorBase(CoordinatorEntity[FritzMeshCoordinator], SensorEntity):
         # identifiers, so all three entities share one device card.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, client.mac)},
+            connections={(dr.CONNECTION_NETWORK_MAC, client.mac.lower())} if client.mac else set(),
             name=client.name,
         )
 

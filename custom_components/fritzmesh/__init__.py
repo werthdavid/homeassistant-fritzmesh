@@ -31,7 +31,6 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntry
-from homeassistant.helpers.event import async_call_later
 
 from .const import (
     DOMAIN,
@@ -177,11 +176,7 @@ async def _async_register_lovelace_resource(hass: HomeAssistant, url: str) -> bo
 async def _async_register_lovelace_resource_when_ready(
     hass: HomeAssistant, url: str
 ) -> None:
-    """Register Lovelace resource after resource storage has loaded.
-
-    In storage mode, Lovelace resources can still be loading when HA has
-    already reached EVENT_HOMEASSISTANT_STARTED, so retry until loaded.
-    """
+    """Register the card as a Lovelace resource, loading the storage first."""
     lovelace: LovelaceData | None = hass.data.get("lovelace")
     if lovelace is None:
         add_extra_js_url(hass, url)
@@ -203,20 +198,29 @@ async def _async_register_lovelace_resource_when_ready(
         )
         return
 
-    async def _check_resources_loaded(_now) -> None:
-        resources = lovelace.resources
-        if resources and getattr(resources, "loaded", True):
-            if await _async_register_lovelace_resource(hass, url):
-                _LOGGER.debug(
-                    "fritzmesh-card registered as Lovelace module resource at %s",
-                    url,
-                )
-            return
+    # The storage collection is loaded lazily: Home Assistant only reads it
+    # when a browser asks for the resource list.  Waiting for that would add
+    # the card *after* the first dashboard has loaded, so it would be missing
+    # there until the next page reload.  async_get_info() loads it right away.
+    resources = lovelace.resources
+    try:
+        if resources is not None and not getattr(resources, "loaded", True):
+            await resources.async_get_info()
+    except Exception as exc:
+        _LOGGER.debug("Could not load Lovelace resources: %s", exc)
 
-        _LOGGER.debug("Lovelace resources not loaded yet, retrying in 5 seconds")
-        async_call_later(hass, 5, _check_resources_loaded)
+    if await _async_register_lovelace_resource(hass, url):
+        _LOGGER.debug(
+            "fritzmesh-card registered as Lovelace module resource at %s", url
+        )
+        return
 
-    await _check_resources_loaded(0)
+    add_extra_js_url(hass, url)
+    _LOGGER.warning(
+        "fritzmesh-card could not be added to the dashboard resources. "
+        "Add '%s' as a JavaScript module under Settings -> Dashboards -> Resources.",
+        url,
+    )
 
 
 def _strip_query(url: str) -> str:

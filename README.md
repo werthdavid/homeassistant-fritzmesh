@@ -108,8 +108,10 @@ Devices that are no longer part of the mesh can also be deleted individually on 
 
 ## Using the card
 
+The card is registered automatically as a dashboard resource. If it does not show up in the card picker, reload the browser page once (a tab that was already open when the integration was added does not know the card yet). You can check the registration under **Settings → Dashboards → ⋮ → Resources**: there must be an entry `/fritzmesh/fritzmesh-card.js?v=...`.
+
 - Find the ID of the topology entity of the mesh master (e.g. `sensor.fritz_box_mesh_192_168_178_1_topology`)
-- Edit a **dashboard**, add a card and choose **Manual** (or search for "FRITZ!Box Mesh Topology"), then use the following YAML:
+- Edit a **dashboard**, add a card and search for **"FRITZ Mesh Card"** (listed under the custom cards), or choose **Manual** and use the following YAML:
 ```yaml
 type: custom:fritzmesh-card
 entity: sensor.fritz_box_mesh_192_168_178_1_topology

@@ -46,7 +46,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.14";
+const CARD_VERSION = "1.9.15";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -2240,7 +2240,7 @@ if (!customElements.get("fritzmesh-card")) {
 window.customCards ??= [];
 window.customCards.push({
   type:        "fritzmesh-card",
-  name:        "FRITZ!Box Mesh Topology",
+  name:        "FRITZ Mesh Card",
   description: "Visualises which devices are connected to which mesh node.",
   preview:     false,  // set true to show a live preview in the card picker
 });

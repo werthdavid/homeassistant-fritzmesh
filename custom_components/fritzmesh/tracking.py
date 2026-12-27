@@ -203,11 +203,24 @@ def async_remove_untracked(
             entity_registry.async_remove(entity.entity_id)
             removed += 1
 
-    # Remove devices that lost their last entity.
+    # Remove devices that lost their last entity of this entry.  A device can be
+    # shared with other integrations (same MAC connection): then only detach
+    # this entry and leave the device to them.
     for device_id in affected_devices:
-        if not er.async_entries_for_device(
-            entity_registry, device_id, include_disabled_entities=True
+        if any(
+            entity.config_entry_id == entry.entry_id
+            for entity in er.async_entries_for_device(
+                entity_registry, device_id, include_disabled_entities=True
+            )
         ):
+            continue
+        if (device := device_registry.async_get(device_id)) is None:
+            continue
+        if set(device.config_entries) - {entry.entry_id}:
+            device_registry.async_update_device(
+                device_id, remove_config_entry_id=entry.entry_id
+            )
+        else:
             device_registry.async_remove_device(device_id)
 
     if removed:

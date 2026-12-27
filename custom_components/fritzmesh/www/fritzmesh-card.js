@@ -46,7 +46,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.13";
+const CARD_VERSION = "1.9.14";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -162,6 +162,59 @@ function sanitizeFontScale(value, fallback = 100) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(80, Math.min(140, Math.round(n)));
+}
+
+/**
+ * Update the children of `oldParent` in place so they match `newParent`.
+ *
+ * Used instead of replacing innerHTML on every data refresh: nodes that are
+ * unchanged stay untouched (no flicker, hover/selection/focus survive), and
+ * only differing text, attributes or rows are written.  Children are matched
+ * by position; a node of a different kind is replaced as a whole.
+ * Nodes are moved out of `newParent`, which is a throw-away template.
+ *
+ * @param {Node} oldParent - Live parent node in the card's shadow DOM.
+ * @param {Node} newParent - Freshly parsed parent holding the target content.
+ */
+function morphChildren(oldParent, newParent) {
+  let oldNode = oldParent.firstChild;
+  let newNode = newParent.firstChild;
+  while (newNode) {
+    const nextNew = newNode.nextSibling;
+    if (!oldNode) {
+      oldParent.appendChild(newNode);
+    } else {
+      const nextOld = oldNode.nextSibling;
+      if (oldNode.nodeType !== newNode.nodeType || oldNode.nodeName !== newNode.nodeName) {
+        oldParent.replaceChild(newNode, oldNode);
+      } else if (oldNode.nodeType === Node.ELEMENT_NODE) {
+        if (!oldNode.isEqualNode(newNode)) {
+          morphAttributes(oldNode, newNode);
+          morphChildren(oldNode, newNode);
+        }
+      } else if (oldNode.nodeValue !== newNode.nodeValue) {
+        oldNode.nodeValue = newNode.nodeValue;
+      }
+      oldNode = nextOld;
+    }
+    newNode = nextNew;
+  }
+  while (oldNode) {
+    const nextOld = oldNode.nextSibling;
+    oldParent.removeChild(oldNode);
+    oldNode = nextOld;
+  }
+}
+
+/** Make the attributes of `oldEl` equal to those of `newEl`. */
+function morphAttributes(oldEl, newEl) {
+  for (const name of oldEl.getAttributeNames()) {
+    if (!newEl.hasAttribute(name)) oldEl.removeAttribute(name);
+  }
+  for (const name of newEl.getAttributeNames()) {
+    const value = newEl.getAttribute(name);
+    if (oldEl.getAttribute(name) !== value) oldEl.setAttribute(name, value);
+  }
 }
 
 function sanitizeThreshold(value, fallback) {
@@ -317,6 +370,10 @@ class FritzMeshCard extends HTMLElement {
     this._lastKey = "";
     this._sizeMode = "";
     this._resizeObserver = null;
+
+    // Click / keyboard handling for device names and IPs is delegated to the
+    // shadow root, so it keeps working for rows added by later data updates.
+    this._wireClientActions();
   }
 
   /**
@@ -356,7 +413,7 @@ class FritzMeshCard extends HTMLElement {
     // Ensure the shadow DOM is never empty while the card waits for the
     // first hass update.  An empty shadow root can confuse HA's card loader.
     if (!this.shadowRoot.innerHTML) {
-      this.shadowRoot.innerHTML = `<style>${STYLES}</style><ha-card></ha-card>`;
+      this._buildSkeleton();
     }
     this._ensureResizeObserver();
     this._updateSizeMode(this.clientWidth);
@@ -925,31 +982,50 @@ class FritzMeshCard extends HTMLElement {
    * @param {string} body  - Inner HTML to place inside the card body div.
    */
   _setHTML(title, body) {
+    const root = this.shadowRoot;
+    if (!root.querySelector("style[data-fm='config']") || !root.querySelector("ha-card")) {
+      this._buildSkeleton();
+    }
+
+    // Theme / colour overrides live in their own <style> so the large static
+    // stylesheet is never re-parsed.
+    const cfgStyle = root.querySelector("style[data-fm='config']");
     const cfgStyles = this._configStyles();
-    this.shadowRoot.innerHTML = `
-      <style>${STYLES}${cfgStyles}</style>
-      <ha-card>
-        ${title ? `<div class="card-header">${esc(title)}</div>` : ""}
-        <div class="card-body">${body}</div>
-      </ha-card>`;
+    if (cfgStyle.textContent !== cfgStyles) cfgStyle.textContent = cfgStyles;
+
+    // Parse the new content off-screen and patch only what differs.
+    const template = document.createElement("template");
+    template.innerHTML =
+      `${title ? `<div class="card-header">${esc(title)}</div>` : ""}` +
+      `<div class="card-body">${body}</div>`;
+    morphChildren(root.querySelector("ha-card"), template.content);
+
     this._updateSizeMode(this.clientWidth);
-    this._wireClientActions();
   }
 
+  /** Create the static frame of the card: stylesheets and an empty ha-card. */
+  _buildSkeleton() {
+    this.shadowRoot.innerHTML =
+      `<style>${STYLES}</style><style data-fm="config"></style><ha-card></ha-card>`;
+  }
+
+  /** Attach the delegated click / keyboard listeners (once per card). */
   _wireClientActions() {
-    const actionEls = this.shadowRoot.querySelectorAll(".client-action");
-    actionEls.forEach((el) => {
-      el.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this._handleClientAction(el);
-      });
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          e.stopPropagation();
-          this._handleClientAction(el);
-        }
-      });
+    const root = this.shadowRoot;
+    const actionOf = (e) => e.target?.closest?.(".client-action");
+    root.addEventListener("click", (e) => {
+      const el = actionOf(e);
+      if (!el) return;
+      e.stopPropagation();
+      this._handleClientAction(el);
+    });
+    root.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const el = actionOf(e);
+      if (!el) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this._handleClientAction(el);
     });
   }
 
@@ -1241,14 +1317,24 @@ class FritzMeshCardEditor extends HTMLElement {
     this._render();
   }
 
-  /** Receive the HA instance and re-render available entities. */
+  /**
+   * Receive the HA instance.
+   *
+   * HA assigns `hass` on every state change anywhere in the system.  The form
+   * only depends on hass for the list of selectable topology sensors, so we
+   * re-render only when that list changes.  Rebuilding innerHTML on every
+   * update would close open <select> dropdowns and drop input focus.
+   */
   set hass(hass) {
     this._hass = hass;
-    this._render();
+    if (this._applicableEntities().join("|") !== this._renderedEntitiesKey) {
+      this._render();
+    }
   }
 
   _render() {
     const entities = this._applicableEntities();
+    this._renderedEntitiesKey = entities.join("|");
     const currentEntity = this._config.entity ?? "";
     const currentTitle = this._config.title ?? "";
     const currentUrlTemplate = this._config.url_template ?? "http://{ip}";

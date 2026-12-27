@@ -57,6 +57,24 @@ Since Home Assistant 2026.11 the built-in Marketplace replaces HACS.
    ```
 2. Restart Home Assistant
 
+### Docker without Marketplace or HACS
+
+If Home Assistant runs in a Docker container, [`scripts/update_fritzmesh_ha.sh`](scripts/update_fritzmesh_ha.sh) installs the integration and keeps it up to date. Download it to the Docker host, make it executable (`chmod +x`) and run it:
+
+```bash
+./update_fritzmesh_ha.sh
+```
+
+It compares the installed version with the latest release, replaces `custom_components/fritzmesh` only when a newer one exists and then **restarts the container**. Your configuration and entities are kept.
+
+| Option | Default | Description |
+|---|---|---|
+| `-c <container>` | `homeassistant` | Name of the Home Assistant container |
+| `-d <config_dir>` | `/config` | Config directory inside the container |
+| `-n` | off | Do not restart the container; restart Home Assistant yourself |
+
+The container needs internet access to GitHub. Thanks to [@weechatter](https://github.com/weechatter) for the original script.
+
 ## Setup
 
 1. **Settings → Devices & services → Add integration → search "FRITZ Mesh"**

@@ -168,6 +168,7 @@ speed_color_high: "#4caf50"
 | `{client}` (connectivity) | binary_sensor | `on` / `off` |
 | `{client} Mesh Node` | sensor | `"FRITZ!Box 7590"` |
 | `{client} Connection` | sensor | `"WiFi"` / `"LAN"` |
+| `{client} Signal Strength` | sensor | `-52` dBm (WiFi clients only, disabled by default) |
 
 ## Troubleshooting
 

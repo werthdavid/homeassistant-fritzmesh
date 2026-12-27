@@ -29,6 +29,7 @@ import logging
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass, SensorDeviceClass
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -74,6 +75,7 @@ async def async_setup_entry(
     # across successive coordinator refreshes.
     known_node_macs:   set[str] = set()
     known_client_macs: set[str] = set()
+    known_signal_macs: set[str] = set()
 
     @callback
     def _async_add_new_entities() -> None:
@@ -144,6 +146,19 @@ async def async_setup_entry(
                         # What medium is it using – WiFi or LAN?
                         ClientConnectionSensor(coordinator, entry, client),
                     ]
+                )
+            # Signal strength exists for WiFi clients only.  The sensor is added
+            # the first time a client is seen on WiFi, and again after a restart
+            # if it was created before (the client may be offline or on LAN now).
+            if mac not in known_signal_macs and (
+                client.connection_type == "WLAN"
+                or er.async_get(hass).async_get_entity_id(
+                    "sensor", DOMAIN, f"{entry.entry_id}_{client.mac}_signal_strength"
+                )
+            ):
+                known_signal_macs.add(mac)
+                new_entities.append(
+                    ClientSignalStrengthSensor(coordinator, entry, client)
                 )
 
         if new_entities:
@@ -480,6 +495,43 @@ class ClientConnectionSensor(_ClientSensorBase):
         return client.connection_type or None
 
 
+class ClientSignalStrengthSensor(_ClientSensorBase):
+    """Reports the WiFi signal strength of a client in dBm.
+
+    The value is the signal power the mesh node receives from the client.  It
+    is unknown while the client is offline or connected by LAN.  Disabled by
+    default, like signal sensors in Home Assistant generally are.
+    """
+
+    _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+
+    def __init__(
+        self,
+        coordinator: FritzMeshCoordinator,
+        entry: ConfigEntry,
+        client: ClientDevice,
+    ) -> None:
+        super().__init__(
+            coordinator, entry, client,
+            sensor_key="signal_strength",
+            sensor_name="Signal Strength",
+            icon="mdi:wifi-strength-2",
+        )
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the signal strength in dBm, or None if not reported."""
+        entry = self.coordinator.data.clients_by_mac.get(self._client_mac)
+        if entry is None:
+            return None
+        client, _ = entry
+        return client.signal_strength
+
+
 # ── Topology sensor ───────────────────────────────────────────────────────────
 
 class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity):
@@ -589,6 +641,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                     "cur_tx_kbps":      c.cur_tx_kbps,       # current transmit speed
                     "max_rx_kbps":      c.max_rx_kbps,       # max (negotiated) receive speed
                     "max_tx_kbps":      c.max_tx_kbps,       # max (negotiated) transmit speed
+                    "signal_strength":  c.signal_strength,   # WiFi signal in dBm, or None
                     "ha_entity_id":               mesh_node_entity_ids.get(c.mac.upper()),
                     "ha_entity_mesh_node_id":     mesh_node_entity_ids.get(c.mac.upper()),
                     "ha_entity_connected_id":     connected_entity_ids.get(c.mac.upper()),
@@ -633,6 +686,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                 "cur_tx_kbps":      client.cur_tx_kbps,
                 "max_rx_kbps":      client.max_rx_kbps,
                 "max_tx_kbps":      client.max_tx_kbps,
+                "signal_strength":  client.signal_strength,
                 "ha_entity_id":               mesh_node_entity_ids.get(client.mac.upper()),
                 "ha_entity_mesh_node_id":     mesh_node_entity_ids.get(client.mac.upper()),
                 "ha_entity_connected_id":     connected_entity_ids.get(client.mac.upper()),

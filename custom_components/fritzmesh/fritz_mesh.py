@@ -44,7 +44,9 @@ FRITZ!Box mesh topology JSON structure (simplified)
                 "cur_data_rate_rx": 144400,   // kbit/s
                 "cur_data_rate_tx": 86700,
                 "max_data_rate_rx": 300000,
-                "max_data_rate_tx": 300000
+                "max_data_rate_tx": 300000,
+                "rx_rcpi": -52,               // WLAN only: signal in dBm, 255 = unknown
+                "tx_rcpi": 255
               }
             ]
           }
@@ -96,6 +98,9 @@ class ClientDevice:
         max_tx_kbps:      Negotiated (maximum possible) transmit speed in kbit/s.
         interface_name:   Raw interface name from FRITZ!Box (e.g. "AP:5G:0", "LAN:1").
                           The Lovelace card parses this to derive the WiFi band.
+        signal_strength:  Received signal power of a WiFi client in dBm, as
+                          measured by the mesh node.  None for LAN clients and
+                          when the FRITZ!Box does not report it.
     """
     uid: str
     name: str
@@ -108,6 +113,7 @@ class ClientDevice:
     max_rx_kbps: int = 0
     max_tx_kbps: int = 0
     interface_name: str = ""    # e.g. "AP:5G:0" → 5 GHz WiFi, "LAN:1" → first LAN port
+    signal_strength: Optional[int] = None  # WiFi signal in dBm, None if not reported
 
 
 @dataclass
@@ -243,6 +249,24 @@ def _offer_parent_link(mesh_node_parent: dict[str, tuple], child_uid: str, link:
     current = mesh_node_parent.get(child_uid)
     if current is None or _parent_link_rank(link) > _parent_link_rank(current):
         mesh_node_parent[child_uid] = link
+
+
+def _link_signal_dbm(link: dict, iface_type: str) -> Optional[int]:
+    """Return the WiFi signal strength of a link in dBm, or None.
+
+    WLAN links carry ``rx_rcpi`` / ``tx_rcpi`` (received channel power in dBm).
+    The FRITZ!Box writes 255 when it has no measurement, so anything that is
+    not a plausible negative dBm value is treated as missing.
+    """
+    if iface_type != "WLAN" or link.get("state") != "CONNECTED":
+        return None
+    for key in ("rx_rcpi", "tx_rcpi"):
+        value = link.get(key)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        if -120 <= value < 0:
+            return int(value)
+    return None
 
 
 def _extract_primary_ipv4(ip_addresses: list[dict] | None) -> Optional[str]:
@@ -400,6 +424,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         max_rx_kbps=max_rx,
                         max_tx_kbps=max_tx,
                         interface_name=iface_name,     # band info encoded here
+                        signal_strength=_link_signal_dbm(link, iface_type),
                     )
                     if n1 in mesh_node_clients:
                         mesh_node_clients[n1].append(client)
@@ -500,6 +525,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                             max_rx_kbps=max_rx,
                             max_tx_kbps=max_tx,
                             interface_name=iface_name,
+                            signal_strength=_link_signal_dbm(link, iface_type),
                         )
                     )
 

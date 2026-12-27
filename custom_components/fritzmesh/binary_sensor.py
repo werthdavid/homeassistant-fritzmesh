@@ -36,6 +36,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
@@ -143,6 +144,7 @@ class ClientConnectivitySensor(
         # this client, so HA groups all three entities under a single device card.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, client.mac)},
+            connections={(dr.CONNECTION_NETWORK_MAC, client.mac.lower())} if client.mac else set(),
             name=client.name,
         )
 

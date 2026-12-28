@@ -101,6 +101,11 @@ class ClientDevice:
         signal_strength:  Received signal power of a WiFi client in dBm, as
                           measured by the mesh node.  None for LAN clients and
                           when the FRITZ!Box does not report it.
+        wifi_band:        "2.4", "5" or "6" (GHz), derived from the channel
+                          frequency of the access point.  None if unknown.
+        wifi_standard:    "Wi-Fi 4" … "Wi-Fi 7": the newest standard that both
+                          the client and the access point support.  None if
+                          unknown or older than Wi-Fi 4.
     """
     uid: str
     name: str
@@ -114,6 +119,8 @@ class ClientDevice:
     max_tx_kbps: int = 0
     interface_name: str = ""    # e.g. "AP:5G:0" → 5 GHz WiFi, "LAN:1" → first LAN port
     signal_strength: Optional[int] = None  # WiFi signal in dBm, None if not reported
+    wifi_band: Optional[str] = None        # "2.4" | "5" | "6" (GHz)
+    wifi_standard: Optional[str] = None    # e.g. "Wi-Fi 6"
 
 
 @dataclass
@@ -251,6 +258,64 @@ def _offer_parent_link(mesh_node_parent: dict[str, tuple], child_uid: str, link:
         mesh_node_parent[child_uid] = link
 
 
+def _iface_band(iface: Optional[dict]) -> Optional[str]:
+    """Return the WiFi band of an interface ("2.4", "5" or "6"), or None.
+
+    Taken from ``current_channel_info.primary_freq`` (kHz), which is more
+    reliable than the interface name: client interfaces have no name at all.
+    """
+    info = (iface or {}).get("current_channel_info")
+    freq = info.get("primary_freq") if isinstance(info, dict) else None
+    if isinstance(freq, bool) or not isinstance(freq, (int, float)):
+        return None
+    if 2_400_000 <= freq < 2_500_000:
+        return "2.4"
+    if 4_900_000 <= freq < 5_925_000:
+        return "5"
+    if 5_925_000 <= freq <= 7_125_000:
+        return "6"
+    return None
+
+
+# 802.11 PHY modes, newest first, with their marketing names.
+_WIFI_GENERATIONS = (("be", "Wi-Fi 7"), ("ax", "Wi-Fi 6"), ("ac", "Wi-Fi 5"), ("n", "Wi-Fi 4"))
+
+
+def _wifi_standard(ap_iface: Optional[dict], client_iface: Optional[dict], band: Optional[str]) -> Optional[str]:
+    """Return the newest WiFi standard both ends of a link support, or None.
+
+    ``phymodes`` lists what an interface is capable of, not what was
+    negotiated, so this is the best case for the link.
+    """
+    ap_modes = (ap_iface or {}).get("phymodes")
+    client_modes = (client_iface or {}).get("phymodes")
+    if not isinstance(ap_modes, list) or not isinstance(client_modes, list):
+        return None
+    common = set(ap_modes) & set(client_modes)
+    for mode, label in _WIFI_GENERATIONS:
+        if mode in common:
+            return "Wi-Fi 6E" if mode == "ax" and band == "6" else label
+    return None
+
+
+def _client_wifi_info(link: dict, iface: dict, ifaces_by_uid: dict[str, dict]) -> tuple[Optional[str], Optional[str]]:
+    """Return ``(wifi_band, wifi_standard)`` for a client link on `iface`."""
+    if iface.get("type") != "WLAN":
+        return None, None
+    own_uid = iface.get("uid")
+    other_uid = next(
+        (
+            link.get(key)
+            for key in ("node_interface_1_uid", "node_interface_2_uid")
+            if link.get(key) and link.get(key) != own_uid
+        ),
+        None,
+    )
+    client_iface = ifaces_by_uid.get(other_uid) if other_uid else None
+    band = _iface_band(iface) or _iface_band(client_iface)
+    return band, _wifi_standard(iface, client_iface, band)
+
+
 def _link_signal_dbm(link: dict, iface_type: str) -> Optional[int]:
     """Return the WiFi signal strength of a link in dBm, or None.
 
@@ -349,6 +414,15 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
         }
         all_nodes_by_uid[uid] = entry
 
+    # Index every interface by UID: a link names the interfaces of both ends,
+    # and the client's own interface carries its WiFi capabilities.
+    ifaces_by_uid: dict[str, dict] = {
+        iface["uid"]: iface
+        for node in raw_nodes
+        for iface in node.get("node_interfaces", [])
+        if iface.get("uid")
+    }
+
     # Intermediate accumulators filled in during the link-walking pass below.
     # mesh_node_clients maps mesh-node UID → list of ClientDevice objects.
     # mesh_node_parent  maps slave UID → (parent_uid, link_type, state, iface_name).
@@ -413,6 +487,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                     # The interface type and name come from the mesh node's
                     # interface (iface_type / iface_name), telling us whether
                     # the client is on WiFi or a wired port.
+                    wifi_band, wifi_standard = _client_wifi_info(link, iface, ifaces_by_uid)
                     client = ClientDevice(
                         uid=n2,
                         name=n2_entry["name"],
@@ -425,6 +500,8 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         max_tx_kbps=max_tx,
                         interface_name=iface_name,     # band info encoded here
                         signal_strength=_link_signal_dbm(link, iface_type),
+                        wifi_band=wifi_band,
+                        wifi_standard=wifi_standard,
                     )
                     if n1 in mesh_node_clients:
                         mesh_node_clients[n1].append(client)

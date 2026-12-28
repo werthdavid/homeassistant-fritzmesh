@@ -125,6 +125,8 @@ The card supports full UI configuration in the visual card editor:
 |---|---|---|
 | Name detail display | `Connected mesh node`, `Connection state` | Defines which entity is shown in **More Info** when clicking a device name |
 | Node sorting | `Default`, `By name`, `By IP`, `By MAC` | Sort order for repeater sections and client lists |
+| Group clients by connection | `on`, `off` (default `off`) | Lists the clients of each node grouped by connection: LAN first, then WiFi by band (2.4 GHz, 5 GHz, 6 GHz). The selected sorting applies inside each group. YAML: `group_by_connection: true` |
+| Show WiFi standard | `on`, `off` (default `off`) | Adds the WiFi standard to the connection label, e.g. `5 GHz · Wi-Fi 6 → 867 Mbit/s`. It is the newest standard both the client and its access point support, not necessarily what the link negotiated. YAML: `show_wifi_standard: true` |
 | Transfer metric mode | `Aggregate`, `Uplink only`, `Max single client`, `Average client` | Metric shown as TX/RX label on master and repeater cards |
 | Hide offline nodes | `on`, `off` | Hides disconnected repeaters and disconnected/unassigned client devices |
 | URL template | e.g. `http://{ip}`, `https://{ip}` | Used when clicking IP addresses (IPs are always clickable) |

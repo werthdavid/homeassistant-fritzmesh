@@ -642,6 +642,8 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                     "max_rx_kbps":      c.max_rx_kbps,       # max (negotiated) receive speed
                     "max_tx_kbps":      c.max_tx_kbps,       # max (negotiated) transmit speed
                     "signal_strength":  c.signal_strength,   # WiFi signal in dBm, or None
+                    "wifi_band":        c.wifi_band,         # "2.4" | "5" | "6", or None
+                    "wifi_standard":    c.wifi_standard,     # e.g. "Wi-Fi 6", or None
                     "ha_entity_id":               mesh_node_entity_ids.get(c.mac.upper()),
                     "ha_entity_mesh_node_id":     mesh_node_entity_ids.get(c.mac.upper()),
                     "ha_entity_connected_id":     connected_entity_ids.get(c.mac.upper()),
@@ -687,6 +689,8 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                 "max_rx_kbps":      client.max_rx_kbps,
                 "max_tx_kbps":      client.max_tx_kbps,
                 "signal_strength":  client.signal_strength,
+                "wifi_band":        client.wifi_band,
+                "wifi_standard":    client.wifi_standard,
                 "ha_entity_id":               mesh_node_entity_ids.get(client.mac.upper()),
                 "ha_entity_mesh_node_id":     mesh_node_entity_ids.get(client.mac.upper()),
                 "ha_entity_connected_id":     connected_entity_ids.get(client.mac.upper()),

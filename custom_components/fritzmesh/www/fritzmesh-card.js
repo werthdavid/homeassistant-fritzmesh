@@ -28,6 +28,10 @@
  *                                       # disconnected uplinks
  *   show_client_network: true           # optional; mark WiFi clients as guest
  *                                       # or home network (default: false)
+ *   show_wifi_standard: true            # optional; add the WiFi standard to
+ *                                       # the connection label (default: false)
+ *   group_by_connection: true           # optional; list clients grouped by
+ *                                       # connection: LAN, then WiFi by band
  *   color_lines_by_speed: true          # optional; colour client lines and
  *                                       # node uplink lines by speed (default: false)
  *   speed_threshold_low: 50             # Mbit/s; below → speed_color_low
@@ -46,7 +50,7 @@
  *         → _clientRow()     (individual device rows with speed/band label)
  */
 
-const CARD_VERSION = "1.9.15";
+const CARD_VERSION = "1.9.16";
 
 // Top-level guard: runs the instant the script is parsed, before any class
 // or constant definition. Visible in console at "Info" level.
@@ -269,6 +273,7 @@ function fmtSpeed(kbps) {
 function getBand(ifaceName) {
   if (!ifaceName) return null;
   const u = ifaceName.toUpperCase();
+  if (u.includes("6G"))                          return "6 GHz";
   if (u.includes("5G"))                          return "5 GHz";
   if (u.includes("2G") || u.startsWith("AP:2"))  return "2,4 GHz";   // German decimal comma
   if (u.startsWith("LAN") || u.startsWith("ETH")) return "LAN";
@@ -308,10 +313,25 @@ function isGuestInterface(ifaceName) {
  * @param {number} c.max_rx_kbps      - Maximum (negotiated) receive speed in kbit/s.
  * @returns {string} Connection label suitable for display in the card.
  */
-function connLabel(c) {
+const WIFI_BAND_LABELS = { "2.4": "2,4 GHz", "5": "5 GHz", "6": "6 GHz" };
+
+/**
+ * Band label of a client: the band the integration derived from the channel
+ * frequency (wifi_band), falling back to the interface name for older
+ * integration versions.
+ *
+ * @param {Object} c - Client object from the topology attributes.
+ * @returns {string|null} "2,4 GHz" | "5 GHz" | "6 GHz" | "LAN" | null
+ */
+function clientBand(c) {
+  return WIFI_BAND_LABELS[c?.wifi_band] ?? getBand(c?.interface_name);
+}
+
+function connLabel(c, showStandard = false) {
   if (c.connection_type === "WLAN") {
-    // Derive band from interface name; fall back to generic "WiFi" label.
-    const band = getBand(c.interface_name) ?? "WiFi";
+    // Fall back to a generic "WiFi" label when the band is unknown.
+    let band = clientBand(c) ?? "WiFi";
+    if (showStandard && c.wifi_standard) band += ` · ${c.wifi_standard}`;
     // Prefer current speed; fall back to negotiated max if current is zero.
     const spd  = fmtSpeed(c.cur_rx_kbps || c.max_rx_kbps);
     return spd ? `${band} → ${spd}` : band;
@@ -342,6 +362,25 @@ const clientSort = (a, b) => {
   // Secondary sort: alphabetical by display name, falling back to MAC.
   return (a.name || a.mac || "").localeCompare(b.name || b.mac || "");
 };
+
+/**
+ * Rank of a client's connection type, used by the "group_by_connection"
+ * option: LAN first, then WiFi by increasing band, unknown WiFi after that.
+ *
+ * @param {Object} c - Client object from the topology attributes.
+ * @returns {number} Lower values sort first.
+ */
+function connectionRank(c) {
+  if (c?.connection_type === "LAN") return 0;
+  if (c?.connection_type === "WLAN") {
+    const band = clientBand(c);
+    if (band === "2,4 GHz") return 1;
+    if (band === "5 GHz")   return 2;
+    if (band === "6 GHz")   return 3;
+    return 4;
+  }
+  return 5;
+}
 
 // ── Card component ─────────────────────────────────────────────────────────────
 //
@@ -467,6 +506,7 @@ class FritzMeshCard extends HTMLElement {
       master_panel_end_color: sanitizeHexColor(config.master_panel_end_color, "#1e88e5"),
       font_scale: sanitizeFontScale(config.font_scale, 100),
       color_lines_by_speed: cfgBool(config.color_lines_by_speed, false),
+      group_by_connection: cfgBool(config.group_by_connection, false),
       speed_threshold_low: sanitizeThreshold(config.speed_threshold_low, SPEED_DEFAULTS.low),
       speed_threshold_medium: sanitizeThreshold(config.speed_threshold_medium, SPEED_DEFAULTS.medium),
       speed_color_low: sanitizeHexColor(config.speed_color_low, SPEED_DEFAULTS.colorLow),
@@ -484,6 +524,7 @@ class FritzMeshCard extends HTMLElement {
       show_client_mac: cfgBool(config.show_client_mac, false),
       show_client_interface: cfgBool(config.show_client_interface, false),
       show_client_network: cfgBool(config.show_client_network, false),
+      show_wifi_standard: cfgBool(config.show_wifi_standard, false),
       show_client_rates: cfgBool(config.show_client_rates, false),
       show_node_rate: cfgBool(config.show_node_rate, true),
       show_node_tx: cfgBool(config.show_node_tx, true),
@@ -916,7 +957,7 @@ class FritzMeshCard extends HTMLElement {
     const showClientNetwork = this._config?.show_client_network === true;
     const showClientRates = this._config?.show_client_rates === true;
     const labelParts = [];
-    if (showClientConn) labelParts.push(connLabel(client));
+    if (showClientConn) labelParts.push(connLabel(client, this._config?.show_wifi_standard === true));
     if (showClientIface && client.interface_name) labelParts.push(`IF ${client.interface_name}`);
     if (showClientRates) {
       const tx = fmtSpeed(client.cur_tx_kbps || client.max_tx_kbps);
@@ -1174,6 +1215,13 @@ class FritzMeshCard extends HTMLElement {
   }
 
   _sortClients(clients) {
+    const sorted = this._sortClientsByMode(clients);
+    if (!this._config?.group_by_connection) return sorted;
+    // Array.prototype.sort is stable, so the order inside a group is kept.
+    return sorted.sort((a, b) => connectionRank(a) - connectionRank(b));
+  }
+
+  _sortClientsByMode(clients) {
     const mode = this._config?.node_sort ?? "default";
     if (mode === "default") {
       return [...clients].sort(clientSort);
@@ -1348,6 +1396,7 @@ class FritzMeshCardEditor extends HTMLElement {
     const currentMasterPanelStart = sanitizeHexColor(this._config.master_panel_start_color, "#1565c0");
     const currentMasterPanelEnd = sanitizeHexColor(this._config.master_panel_end_color, "#1e88e5");
     const currentFontScale = sanitizeFontScale(this._config.font_scale, 100);
+    const currentGroupByConnection = cfgBool(this._config.group_by_connection, false);
     const currentColorLinesBySpeed = cfgBool(this._config.color_lines_by_speed, false);
     const currentSpeedLow = sanitizeThreshold(this._config.speed_threshold_low, SPEED_DEFAULTS.low);
     const currentSpeedMedium = sanitizeThreshold(this._config.speed_threshold_medium, SPEED_DEFAULTS.medium);
@@ -1365,6 +1414,7 @@ class FritzMeshCardEditor extends HTMLElement {
     const currentShowClientIp = cfgBool(this._config.show_client_ip, true);
     const currentShowClientMac = cfgBool(this._config.show_client_mac, false);
     const currentShowClientInterface = cfgBool(this._config.show_client_interface, false);
+    const currentShowWifiStandard = cfgBool(this._config.show_wifi_standard, false);
     const currentShowClientNetwork = cfgBool(this._config.show_client_network, false);
     const currentShowClientRates = cfgBool(this._config.show_client_rates, false);
     const currentShowNodeRate = cfgBool(this._config.show_node_rate, true);
@@ -1469,6 +1519,11 @@ class FritzMeshCardEditor extends HTMLElement {
         </div>
 
         <div>
+          <label class="toggle-row" for="group-by-connection"><input id="group-by-connection" type="checkbox" ${currentGroupByConnection ? "checked" : ""} /><span>Group clients by connection</span></label>
+          <div class="hint">Lists LAN clients first, then WiFi by band (2.4, 5, 6 GHz). The sorting above applies inside each group.</div>
+        </div>
+
+        <div>
           <label for="transfer-metric-mode">Transfer metric mode</label>
           <select id="transfer-metric-mode">
             <option value="aggregate" ${currentTransferMetricMode === "aggregate" ? "selected" : ""}>Aggregate</option>
@@ -1522,6 +1577,7 @@ class FritzMeshCardEditor extends HTMLElement {
           <label class="toggle-row" for="show-client-ip"><input id="show-client-ip" type="checkbox" ${currentShowClientIp ? "checked" : ""} /><span>Show IP</span></label>
           <label class="toggle-row" for="show-client-mac"><input id="show-client-mac" type="checkbox" ${currentShowClientMac ? "checked" : ""} /><span>Show MAC</span></label>
           <label class="toggle-row" for="show-client-interface"><input id="show-client-interface" type="checkbox" ${currentShowClientInterface ? "checked" : ""} /><span>Show interface name</span></label>
+          <label class="toggle-row" for="show-wifi-standard"><input id="show-wifi-standard" type="checkbox" ${currentShowWifiStandard ? "checked" : ""} /><span>Show WiFi standard (e.g. Wi-Fi 6)</span></label>
           <label class="toggle-row" for="show-client-network"><input id="show-client-network" type="checkbox" ${currentShowClientNetwork ? "checked" : ""} /><span>Show guest/home network icon (WiFi)</span></label>
           <label class="toggle-row" for="show-client-rates"><input id="show-client-rates" type="checkbox" ${currentShowClientRates ? "checked" : ""} /><span>Show TX/RX rates</span></label>
         </div>
@@ -1734,6 +1790,7 @@ class FritzMeshCardEditor extends HTMLElement {
       });
     };
     bindBool(q("#color-lines-by-speed"), "color_lines_by_speed");
+    bindBool(q("#group-by-connection"), "group_by_connection");
     bindBool(showNodeModelInput, "show_node_model");
     bindBool(showNodeRateInput, "show_node_rate");
     bindBool(showNodeTxInput, "show_node_tx");
@@ -1749,6 +1806,7 @@ class FritzMeshCardEditor extends HTMLElement {
     bindBool(showClientMacInput, "show_client_mac");
     bindBool(showClientInterfaceInput, "show_client_interface");
     bindBool(showClientNetworkInput, "show_client_network");
+    bindBool(this.shadowRoot.querySelector("#show-wifi-standard"), "show_wifi_standard");
     bindBool(showClientRatesInput, "show_client_rates");
   }
 

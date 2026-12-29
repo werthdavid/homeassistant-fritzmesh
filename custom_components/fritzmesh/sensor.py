@@ -369,6 +369,7 @@ class MeshNodeUplinkSensor(CoordinatorEntity[FritzMeshCoordinator], SensorEntity
             "interface": node.parent_interface_name or None,
             "max_rx_kbps": node.parent_max_rx_kbps,
             "max_tx_kbps": node.parent_max_tx_kbps,
+            "uplinks": node.uplinks,
         }
 
 
@@ -668,6 +669,7 @@ class FritzMeshTopologySensor(CoordinatorEntity[FritzMeshCoordinator], SensorEnt
                     "parent_cur_tx_kbps": node.parent_cur_tx_kbps,
                     "parent_max_rx_kbps": node.parent_max_rx_kbps,
                     "parent_max_tx_kbps": node.parent_max_tx_kbps,
+                    "uplinks":          node.uplinks,        # all active uplinks, best first
                     "clients_cur_rx_kbps_total": sum(max(0, c.cur_rx_kbps) for c in node.clients),
                     "clients_cur_tx_kbps_total": sum(max(0, c.cur_tx_kbps) for c in node.clients),
                     "clients":          clients,

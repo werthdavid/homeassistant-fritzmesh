@@ -149,6 +149,10 @@ class MeshNode:
         parent_link_type:      "WLAN" or "LAN" – how this slave reaches its parent.
         parent_link_state:     "CONNECTED" or "DISCONNECTED" for the uplink.
         parent_interface_name: Raw interface name of the uplink connection.
+        uplinks:               Every active link to the parent, best first.  A
+                               repeater often keeps a 2.4 GHz and a 5 GHz
+                               backhaul link at once; the ``parent_*`` fields
+                               describe the first (best) entry.
     """
     uid: str
     name: str
@@ -169,6 +173,7 @@ class MeshNode:
     parent_cur_tx_kbps: int = 0
     parent_max_rx_kbps: int = 0
     parent_max_tx_kbps: int = 0
+    uplinks: list = field(default_factory=list)  # list[dict], best first
 
 
 @dataclass
@@ -239,20 +244,35 @@ def _find_parent_link(node_uid: str, all_nodes_by_uid: dict) -> tuple[Optional[s
     return None, "", "", ""
 
 
-def _parent_link_rank(link: tuple) -> tuple[bool, bool]:
-    """Rank a parent link record: active links first, then wired ones."""
+def _parent_link_rank(link: tuple) -> tuple[bool, bool, int]:
+    """Rank a parent link record: active first, then wired, then fastest.
+
+    Speed is the negotiated maximum of the slower direction.  The current
+    rates are not used: they drop to almost nothing on an idle link.
+    """
     connected = link[2] == "CONNECTED"
-    return (connected, connected and link[1] == "LAN")
+    speed = min(link[6] or 0, link[7] or 0) if connected else 0
+    return (connected, connected and link[1] == "LAN", speed)
 
 
-def _offer_parent_link(mesh_node_parent: dict[str, tuple], child_uid: str, link: tuple) -> None:
+def _offer_parent_link(
+    mesh_node_parent: dict[str, tuple],
+    child_uid: str,
+    link: tuple,
+    offered: Optional[dict[str, list]] = None,
+    band: Optional[str] = None,
+) -> None:
     """Record `link` as the uplink of `child_uid` unless a better one is known.
 
-    A repeater can list several links to its parent, e.g. a WLAN link that went
-    down when a cable was plugged in next to the now active LAN link.  The
-    first link found wins, except that an active link replaces an inactive one
-    and an active LAN link replaces an active WLAN link.
+    A repeater can list several links to its parent: a WLAN link that went
+    down when a cable was plugged in next to the now active LAN link, or a
+    2.4 GHz and a 5 GHz backhaul link that are both active.  An active link
+    beats an inactive one, an active LAN link beats an active WLAN link, and
+    among those the faster link wins.  Every offered link is also collected in
+    `offered` (with its WiFi band) so all active uplinks can be exposed.
     """
+    if offered is not None:
+        offered.setdefault(child_uid, []).append((link, band))
     current = mesh_node_parent.get(child_uid)
     if current is None or _parent_link_rank(link) > _parent_link_rank(current):
         mesh_node_parent[child_uid] = link
@@ -428,6 +448,8 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
     # mesh_node_parent  maps slave UID → (parent_uid, link_type, state, iface_name).
     mesh_node_clients: dict[str, list[ClientDevice]] = {}
     mesh_node_parent:  dict[str, tuple] = {}
+    # Every link offered as an uplink: child UID → list of (link tuple, band).
+    mesh_node_uplinks: dict[str, list] = {}
 
     # ── Pass 2: Create MeshNode stubs for is_meshed nodes (+ network switches) ──
     mesh_nodes_by_uid: dict[str, MeshNode] = {}
@@ -512,6 +534,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                     # record the slave's parent.
                     n1_role = entry["mesh_role"]
                     n2_role = n2_entry["mesh_role"]
+                    link_band = _iface_band(iface) if iface_type == "WLAN" else None
 
                     if n1_role == "master" and n2_role == "slave":
                         # n1 (master) is the parent of n2 (slave).
@@ -519,6 +542,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         _offer_parent_link(
                             mesh_node_parent, n2,
                             (n1, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                            mesh_node_uplinks, link_band,
                         )
 
                     elif n1_role == "slave" and n2_role == "master":
@@ -526,6 +550,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                         _offer_parent_link(
                             mesh_node_parent, n1,
                             (n2, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                            mesh_node_uplinks, link_band,
                         )
 
                     elif n1_role == "slave" and n2_role == "slave":
@@ -537,6 +562,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                             _offer_parent_link(
                                 mesh_node_parent, n1,
                                 (n2, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                                mesh_node_uplinks, link_band,
                             )
                         else:
                             # Fallback heuristic when interface naming is not
@@ -544,6 +570,7 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
                             _offer_parent_link(
                                 mesh_node_parent, n2,
                                 (n1, iface_type, state, iface_name, cur_rx, cur_tx, max_rx, max_tx),
+                                mesh_node_uplinks, link_band,
                             )
 
     # ── Pass 3b: Reconcile switch-linked topology (non-mesh intermediates) ──
@@ -677,6 +704,31 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
             mesh_nodes_by_uid[uid].parent_cur_tx_kbps    = cur_tx
             mesh_nodes_by_uid[uid].parent_max_rx_kbps    = max_rx
             mesh_nodes_by_uid[uid].parent_max_tx_kbps    = max_tx
+
+            # All active links to the chosen parent, best first.  A node that
+            # was re-parented to a switch has no offered link to it and gets
+            # the chosen link as its only entry.
+            chosen = (parent_uid, link_type, link_state, iface_name, cur_rx, cur_tx, max_rx, max_tx)
+            active = [
+                (link, band)
+                for link, band in mesh_node_uplinks.get(uid, [])
+                if link[0] == parent_uid and link[2] == "CONNECTED"
+            ]
+            if not any(link == chosen for link, _ in active):
+                active = [(chosen, None)] if link_state == "CONNECTED" else []
+            active.sort(key=lambda item: _parent_link_rank(item[0]), reverse=True)
+            mesh_nodes_by_uid[uid].uplinks = [
+                {
+                    "interface_name": link[3],
+                    "link_type": link[1],
+                    "wifi_band": band,
+                    "cur_rx_kbps": link[4],
+                    "cur_tx_kbps": link[5],
+                    "max_rx_kbps": link[6],
+                    "max_tx_kbps": link[7],
+                }
+                for link, band in active
+            ]
 
     # ── Pass 4: Collect unassigned clients ───────────────────────────────────
     # Build a set of all client UIDs that were successfully assigned to a

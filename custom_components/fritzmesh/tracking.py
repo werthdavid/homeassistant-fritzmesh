@@ -164,8 +164,9 @@ def async_remove_untracked(
 ) -> None:
     """Remove entities and devices the options exclude.
 
-    Does nothing with the default options.  Repeaters are never removed here,
-    because a repeater that is missing may only be offline.
+    Also removes client entities of network switches: earlier versions listed
+    a switch as an unassigned client as well.  Repeaters are never removed
+    here, because a repeater that is missing may only be offline.
     """
     entity_registry = er.async_get(hass)
     device_registry = dr.async_get(hass)
@@ -194,7 +195,10 @@ def async_remove_untracked(
             continue
         mac, suffix = parts
         if suffix in _CLIENT_SUFFIXES:
-            untracked = not is_client_tracked(entry, mac)
+            node = nodes.get(mac.upper())
+            untracked = not is_client_tracked(entry, mac) or (
+                node is not None and _is_switch(node)
+            )
         else:
             untracked = _is_untracked_switch(mac, entity.device_id)
         if untracked:

@@ -18,8 +18,11 @@ Error handling
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
+from typing import Any
 
+from fritzconnection.core.exceptions import FritzAuthorizationError, FritzSecurityError
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -94,6 +97,22 @@ STEP_USER_SCHEMA = vol.Schema(
         vol.Optional(CONF_DEBUG_JSON_PATH, default=DEFAULT_DEBUG_JSON_PATH): str,
     }
 )
+
+# Re-authentication only asks for the credentials; host, port and TLS stay.
+STEP_REAUTH_SCHEMA = vol.Schema(
+    {
+        vol.Optional(CONF_USERNAME, default=""): str,
+        vol.Optional(CONF_PASSWORD, default=""): TextSelector(
+            TextSelectorConfig(
+                type=TextSelectorType.PASSWORD, autocomplete="current-password"
+            )
+        ),
+    }
+)
+
+# Raised by fritzconnection when the FRITZ!Box rejects the credentials.
+_AUTH_ERRORS = (FritzAuthorizationError, FritzSecurityError)
+
 
 def _build_options_schema(
     hass: HomeAssistant, config_entry: config_entries.ConfigEntry
@@ -242,15 +261,13 @@ class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 # Attempt a real connection so that bad credentials are caught
                 # here rather than after the entry is created.
                 await _validate_input(self.hass, user_input)
+            except _AUTH_ERRORS:
+                errors["base"] = "invalid_auth"
             except Exception as err:
                 _LOGGER.exception("Validation error: %s", err)
-                err_str = str(err).lower()
-                if any(kw in err_str for kw in ("debug_json_path", "json", "no such file", "is a directory")):
+                if user_input.get(CONF_DEBUG_USE_JSON, False):
+                    # No FRITZ!Box involved: the debug file could not be read.
                     errors["base"] = "invalid_debug_json"
-                # Heuristic: if the error message contains auth-related words
-                # or HTTP 401/403 codes, treat it as an authentication failure.
-                elif any(kw in err_str for kw in ("auth", "password", "401", "403")):
-                    errors["base"] = "invalid_auth"
                 else:
                     errors["base"] = "cannot_connect"
             else:
@@ -267,6 +284,48 @@ class FritzMeshConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=STEP_USER_SCHEMA,
+            errors=errors,
+        )
+
+
+    async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> FlowResult:
+        """Start re-authentication after the FRITZ!Box rejected the credentials."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict | None = None
+    ) -> FlowResult:
+        """Ask for new credentials and store them in the existing entry."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            data = {
+                **entry.data,
+                CONF_USERNAME: user_input.get(CONF_USERNAME, ""),
+                CONF_PASSWORD: user_input.get(CONF_PASSWORD, ""),
+            }
+            try:
+                await _validate_input(self.hass, data)
+            except _AUTH_ERRORS:
+                errors["base"] = "invalid_auth"
+            except Exception as err:
+                _LOGGER.exception("Re-authentication error: %s", err)
+                errors["base"] = "cannot_connect"
+            else:
+                # The entry's update listener reloads it when the data changed;
+                # reload explicitly when the same credentials work again.
+                if not self.hass.config_entries.async_update_entry(entry, data=data):
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_abort(reason="reauth_successful")
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_REAUTH_SCHEMA,
+                {CONF_USERNAME: entry.data.get(CONF_USERNAME, "")},
+            ),
+            description_placeholders={"host": entry.data.get(CONF_HOST, "")},
             errors=errors,
         )
 

@@ -740,9 +740,13 @@ def parse_mesh_topology(raw: dict) -> MeshTopology:
 
     # Any non-mesh node not in the assigned set becomes an unassigned client.
     # This can happen for recently-disconnected devices that are still tracked
-    # by the FRITZ!Box but whose link entry has vanished.
+    # by the FRITZ!Box but whose link entry has vanished.  Switches are not
+    # clients: they are rendered as nodes and were taken out of the client
+    # lists on purpose above.
     unassigned: list[ClientDevice] = []
     for uid, entry in all_nodes_by_uid.items():
+        if uid in switch_uids:
+            continue
         if not entry["is_meshed"] and uid not in assigned_client_uids:
             unassigned.append(ClientDevice(
                 uid=uid,

@@ -15,6 +15,14 @@
           "debug_use_json": "Debug-JSON als Topologiequelle verwenden",
           "debug_json_path": "Debug-JSON-Dateipfad"
         }
+      },
+      "reauth_confirm": {
+        "title": "FRITZ!Box erneut anmelden",
+        "description": "Die FRITZ!Box unter {host} hat die gespeicherten Zugangsdaten abgelehnt. Geben Sie den aktuellen Benutzernamen und das aktuelle Passwort ein.",
+        "data": {
+          "username": "Benutzername",
+          "password": "Passwort"
+        }
       }
     },
     "error": {
@@ -24,7 +32,8 @@
       "unknown": "Unerwarteter Fehler – überprüfen Sie die Home Assistant-Protokolle."
     },
     "abort": {
-      "already_configured": "Diese FRITZ!Box ist bereits konfiguriert."
+      "already_configured": "Diese FRITZ!Box ist bereits konfiguriert.",
+      "reauth_successful": "Die erneute Anmeldung war erfolgreich."
     }
   },
   "options": {

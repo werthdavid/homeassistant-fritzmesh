@@ -40,7 +40,10 @@ from pathlib import Path
 import re
 from typing import Optional
 
+from fritzconnection.core.exceptions import FritzAuthorizationError, FritzSecurityError
+
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .const import (
@@ -224,13 +227,20 @@ class FritzMeshCoordinator(DataUpdateCoordinator[FritzMeshData]):
             A FritzMeshData populated from the latest topology snapshot.
 
         Raises:
-            UpdateFailed: Wraps any exception from _fetch() so that HA marks
-                          entities as unavailable and logs a structured message.
+            ConfigEntryAuthFailed: The FRITZ!Box rejected the credentials.  HA
+                          stops polling and asks the user to re-authenticate,
+                          instead of retrying a wrong password every interval.
+            UpdateFailed: Wraps any other exception from _fetch() so that HA
+                          marks entities as unavailable and logs a message.
         """
         try:
             # hass.async_add_executor_job schedules _fetch() in the default
             # thread-pool executor and awaits it without blocking the event loop.
             topology: MeshTopology = await self.hass.async_add_executor_job(self._fetch)
+        except (FritzAuthorizationError, FritzSecurityError) as err:
+            raise ConfigEntryAuthFailed(
+                f"FRITZ!Box rejected the credentials: {err}"
+            ) from err
         except Exception as err:
             # Wrapping in UpdateFailed causes HA to set entity availability to
             # False and surface a clear error in the logs / repairs panel.

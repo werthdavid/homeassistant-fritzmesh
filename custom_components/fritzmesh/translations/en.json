@@ -15,6 +15,14 @@
           "debug_use_json": "Use debug JSON as topology source",
           "debug_json_path": "Debug JSON file path"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate FRITZ!Box",
+        "description": "The FRITZ!Box at {host} rejected the stored credentials. Enter the current username and password.",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -24,7 +32,8 @@
       "unknown": "Unexpected error — check the Home Assistant logs."
     },
     "abort": {
-      "already_configured": "This FRITZ!Box is already configured."
+      "already_configured": "This FRITZ!Box is already configured.",
+      "reauth_successful": "Re-authentication was successful."
     }
   },
   "options": {
